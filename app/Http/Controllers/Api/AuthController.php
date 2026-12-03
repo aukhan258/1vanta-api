@@ -66,7 +66,7 @@ class AuthController extends Controller
 
     public function storeUser(Request $request): JsonResponse
     {
-        $roleId = $this->managedRoleIdFor((int) $request->user()->role_id);
+        $roleId = 2; // Default role_id for new users (admin role)
 
         if ($roleId === null) {
             return response()->json(['message' => 'You are not allowed to create users.'], 403);
