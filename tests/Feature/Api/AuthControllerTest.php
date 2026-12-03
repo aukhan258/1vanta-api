@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AuthControllerTest extends TestCase
@@ -162,5 +163,111 @@ class AuthControllerTest extends TestCase
     public function test_users_route_requires_authentication(): void
     {
         $this->getJson('/api/users')->assertUnauthorized();
+    }
+
+    public function test_system_owner_can_create_an_admin_user(): void
+    {
+        $systemOwner = User::factory()->create(['role_id' => 1]);
+        $token = $systemOwner->createToken('auth-token')->plainTextToken;
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/register', [
+                'firstname' => 'Admin',
+                'lastname' => 'User',
+                'email' => 'new-admin@example.test',
+                'password' => 'secure-password',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('user.email', 'new-admin@example.test')
+            ->assertJsonPath('user.role_id', 2)
+            ->assertJsonMissingPath('user.password');
+
+        $createdUser = User::query()->where('email', 'new-admin@example.test')->firstOrFail();
+        $this->assertSame(2, (int) $createdUser->role_id);
+        $this->assertTrue(Hash::check('secure-password', $createdUser->password));
+    }
+
+    public function test_admin_can_create_a_member_user(): void
+    {
+        $admin = User::factory()->create(['role_id' => 2]);
+        $token = $admin->createToken('auth-token')->plainTextToken;
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/register', [
+                'firstname' => 'Member',
+                'lastname' => 'User',
+                'email' => 'new-member@example.test',
+                'password' => 'secure-password',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('user.email', 'new-member@example.test')
+            ->assertJsonPath('user.role_id', 3)
+            ->assertJsonMissingPath('user.password');
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'new-member@example.test',
+            'role_id' => 3,
+        ]);
+    }
+
+    public function test_member_cannot_create_users(): void
+    {
+        $member = User::factory()->create(['role_id' => 3]);
+        $token = $member->createToken('auth-token')->plainTextToken;
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/register', [
+                'firstname' => 'Attempt',
+                'lastname' => 'User',
+                'email' => 'unauthorized@example.test',
+                'password' => 'secure-password',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('users', ['email' => 'unauthorized@example.test']);
+    }
+
+    public function test_user_creation_requires_authentication(): void
+    {
+        $this->postJson('/api/register', [
+            'firstname' => 'Admin',
+            'lastname' => 'User',
+            'email' => 'unauthenticated@example.test',
+            'password' => 'secure-password',
+        ])->assertUnauthorized();
+
+        $this->assertDatabaseMissing('users', ['email' => 'unauthenticated@example.test']);
+    }
+
+    public function test_user_creation_does_not_allow_the_caller_to_choose_a_role(): void
+    {
+        $systemOwner = User::factory()->create(['role_id' => 1]);
+        $token = $systemOwner->createToken('auth-token')->plainTextToken;
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/register', [
+                'firstname' => 'Requested',
+                'lastname' => 'Owner',
+                'email' => 'requested-owner@example.test',
+                'password' => 'secure-password',
+                'role_id' => 1,
+            ])
+            ->assertUnprocessable()
+            ->assertInvalid(['role_id']);
+
+        $this->assertDatabaseMissing('users', ['email' => 'requested-owner@example.test']);
+    }
+
+    public function test_user_creation_validates_required_fields(): void
+    {
+        $systemOwner = User::factory()->create(['role_id' => 1]);
+        $token = $systemOwner->createToken('auth-token')->plainTextToken;
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/register', [])
+            ->assertUnprocessable()
+            ->assertInvalid(['firstname', 'lastname', 'email', 'password']);
+
+        $this->assertSame(1, User::query()->count());
     }
 }

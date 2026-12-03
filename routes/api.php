@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Route;
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
 Route::get('/users', [AuthController::class, 'users'])->middleware('auth:sanctum');
+Route::post('/register', [AuthController::class, 'storeUser'])->middleware('auth:sanctum');
 Route::get('/public-websites', [WebsiteController::class, 'resolve']);
 Route::get('/public-websites/sitemap', [WebsiteContentToolsController::class, 'publicSitemap']);
 Route::get('/public-websites/llms.txt', [WebsiteContentToolsController::class, 'publicLlmsTxt']);

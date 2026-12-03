@@ -36,7 +36,7 @@ class AuthController extends Controller
             'token' => $user->createToken('auth-token')->plainTextToken,
             'token_type' => 'Bearer',
             'user' => [
-                ...$user->only(['id', 'firstName', 'lastName', 'email','created_at', 'updated_at']),
+                ...$user->only(['id', 'firstName', 'lastName', 'email', 'created_at', 'updated_at']),
                 'role' => $user->role?->only(['id', 'name']),
             ],
         ]);
@@ -51,11 +51,7 @@ class AuthController extends Controller
 
     public function users(Request $request): JsonResponse
     {
-        $roleId = match ((int) $request->user()->role_id) {
-            self::SYSTEM_OWNER_ROLE_ID => self::ADMIN_ROLE_ID,
-            self::ADMIN_ROLE_ID => self::MEMBER_ROLE_ID,
-            default => null,
-        };
+        $roleId = $this->managedRoleIdFor((int) $request->user()->role_id);
 
         if ($roleId === null) {
             return response()->json(['message' => 'You are not allowed to view users.'], 403);
@@ -66,5 +62,39 @@ class AuthController extends Controller
             ->get(['id', 'firstname', 'lastname', 'email', 'created_at', 'updated_at']);
 
         return response()->json(['users' => $users]);
+    }
+
+    public function storeUser(Request $request): JsonResponse
+    {
+        $roleId = $this->managedRoleIdFor((int) $request->user()->role_id);
+
+        if ($roleId === null) {
+            return response()->json(['message' => 'You are not allowed to create users.'], 403);
+        }
+
+        $attributes = $request->validate([
+            'firstname' => ['required', 'string', 'max:255'],
+            'lastname' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8'],
+            'role_id' => ['prohibited'],
+        ]);
+
+        $user = new User($attributes);
+        $user->role_id = $roleId;
+        $user->save();
+
+        return response()->json([
+            'user' => $user->only(['id', 'firstname', 'lastname', 'email', 'role_id', 'created_at', 'updated_at']),
+        ], 201);
+    }
+
+    private function managedRoleIdFor(int $roleId): ?int
+    {
+        return match ($roleId) {
+            self::SYSTEM_OWNER_ROLE_ID => self::ADMIN_ROLE_ID,
+            self::ADMIN_ROLE_ID => self::MEMBER_ROLE_ID,
+            default => null,
+        };
     }
 }
