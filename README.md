@@ -1,1 +1,96 @@
-# 1vanta-api
+<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+
+<p align="center">
+<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
+<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
+<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
+<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
+</p>
+
+## About Laravel
+
+Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+
+- [Simple, fast routing engine](https://laravel.com/docs/routing).
+- [Powerful dependency injection container](https://laravel.com/docs/container).
+- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
+- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
+- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
+- [Robust background job processing](https://laravel.com/docs/queues).
+- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+
+Laravel is accessible, powerful, and provides tools required for large, robust applications.
+
+## Website SEO, DNS, and Analytics Tools
+
+Run `php artisan migrate` after deploying to add the website integration settings.
+
+### Google Search Console and Analytics
+
+Create a Google OAuth web application, enable the Google Search Console API, Google Analytics Admin API, and Google Analytics Data API, and register `APP_URL/api/oauth/google/search-console/callback` as an authorized redirect URI. Configure `GOOGLE_SEARCH_CONSOLE_CLIENT_ID`, `GOOGLE_SEARCH_CONSOLE_CLIENT_SECRET`, `GOOGLE_SEARCH_CONSOLE_REDIRECT_URI`, and `FRONTEND_URL`. The callback URI must exactly match the Google Cloud client and use HTTPS in production.
+
+Website admins connect their Google account from that website’s Search Console or Analytics page, then select the matching Search Console property or GA4 web property. Google OAuth consent and test-user settings must allow the account being connected. The app requests read-only scopes.
+
+### Cloudflare DNS
+
+Set `CLOUDFLARE_API_TOKEN` on the Laravel server to the existing platform Cloudflare API token with **Zone:Read**, **Zone:Edit**, and **DNS:Edit** permissions. The server-side integration creates or retrieves zones and manages records only after a domain is delegated to Cloudflare; never expose this token to the frontend. Optionally set `WEBSITE_SERVER_IP` to the public IPv4 address for website traffic. Otherwise, Laravel resolves `WEBSITE_PUBLIC_HOST` (or the configured frontend host / `APP_URL`) dynamically for A-record instructions and verification.
+
+Website admins can connect a custom domain with A records at their current DNS provider or delegate nameservers to Cloudflare. A-record mode only verifies DNS and never changes records in Cloudflare. After nameserver delegation and the Cloudflare zone are active, Laravel adds missing unproxied A records for the root and `www` host using the configured website server IP before marking the domain connected. Existing matching records are kept; conflicting A, AAAA, or CNAME records stop the connection without being overwritten. Nameserver mode then enables DNS management.
+
+### Sitemap and llms.txt
+
+`/sitemap.xml` and `/llms.txt` are served by Laravel and generated dynamically for the incoming website host from its published pages. These files update automatically when published page data changes. Configure the web server or reverse proxy to send these paths to Laravel while preserving the original `Host` header.
+
+### Google Gemini page generation and SEO checks
+
+Page-draft and per-field generation use the hierarchical website/page context and Google Gemini. Website and page content is sent to Google when generating. SEO validation is separate, and generated drafts are not saved until an administrator reviews and saves them.
+
+1. Create a Gemini API key in Google AI Studio and configure it on the Laravel server:
+
+   ```dotenv
+   GEMINI_API_KEY=your-server-side-api-key
+   GEMINI_MODEL=gemini-3.5-flash-lite
+   GEMINI_TIMEOUT=120
+   ```
+
+   The key is used only by Laravel and is never sent to the browser. Requests use the Gemini Interactions API with response storage disabled. Run `php artisan config:clear` and restart Laravel after changing environment values.
+
+2. Run `php artisan migrate` to add primary and secondary keyword fields.
+
+Users need page-update permission to generate drafts or request SEO reports. Drafts remain unsaved until the administrator reviews and saves them.
+
+## Learning Laravel
+
+Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+
+In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+
+You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+
+## Agentic Development
+
+Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+
+```bash
+composer require laravel/boost --dev
+
+php artisan boost:install
+```
+
+Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+
+## Contributing
+
+Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+
+## Code of Conduct
+
+In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+
+## Security Vulnerabilities
+
+If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+
+## License
+
+The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
