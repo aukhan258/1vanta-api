@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Api;
 
+use App\Jobs\VerifyWebsiteDomain;
 use App\Models\User;
 use App\Models\Website;
 use App\Services\WebsiteDnsLookupService;
+use App\Services\WebsiteDomainService;
+use App\Services\WebsiteTlsProbeService;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -32,8 +35,8 @@ class WebsiteDomainTest extends TestCase
     {
         Http::fake();
         $this->mock(WebsiteDnsLookupService::class, function (MockInterface $mock): void {
-            $mock->shouldReceive('ipv4')->with('example.com')->once()->andReturn(['192.0.2.10']);
-            $mock->shouldReceive('ipv4')->with('www.example.com')->once()->andReturn(['192.0.2.10']);
+            $mock->shouldReceive('ipv4')->with('example.com')->times(3)->andReturn(['192.0.2.10']);
+            $mock->shouldReceive('ipv4')->with('www.example.com')->times(3)->andReturn(['192.0.2.10']);
         });
 
         $admin = User::factory()->create(['role_id' => 2]);
@@ -44,6 +47,22 @@ class WebsiteDomainTest extends TestCase
         ]);
 
         $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/websites/{$website->id}/domain/validate", [
+                'domain' => 'www.example.com',
+            ])
+            ->assertOk()
+            ->assertJsonPath('valid', true)
+            ->assertJsonPath('server_ip', '192.0.2.10');
+
+        $this->assertDatabaseHas('websites', [
+            'id' => $website->id,
+            'domain' => null,
+            'pending_domain' => null,
+            'validated_domain' => 'example.com',
+            'connection_status' => 'validation_successful',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
             ->postJson("/api/websites/{$website->id}/domain/connect", [
                 'domain' => 'www.example.com',
                 'method' => 'A_RECORD',
@@ -51,20 +70,22 @@ class WebsiteDomainTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('connection.pending_domain', 'example.com')
             ->assertJsonPath('connection.server_ip', '192.0.2.10')
-            ->assertJsonPath('connection.connection_status', 'pending');
+            ->assertJsonPath('connection.connection_status', 'pending_activation')
+            ->assertJsonPath('connection.dns_verification_status', 'validation_successful');
 
         $this->actingAs($admin, 'sanctum')
             ->postJson("/api/websites/{$website->id}/domain/verify")
             ->assertOk()
             ->assertJsonPath('connection.domain', 'example.com')
             ->assertJsonPath('connection.method', 'A_RECORD')
-            ->assertJsonPath('connection.connection_status', 'connected');
+            ->assertJsonPath('connection.connection_status', 'active')
+            ->assertJsonPath('connection.ssl_status', 'ssl_pending');
 
         $this->assertDatabaseHas('websites', [
             'id' => $website->id,
             'domain' => 'example.com',
             'pending_domain' => null,
-            'connection_status' => 'connected',
+            'connection_status' => 'active',
         ]);
         Http::assertNothingSent();
     }
@@ -85,19 +106,138 @@ class WebsiteDomainTest extends TestCase
         ]);
 
         $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/websites/{$website->id}/domain/validate", [
+                'domain' => 'example.com',
+            ])
+            ->assertOk()
+            ->assertJsonPath('valid', false);
+
+        $this->actingAs($admin, 'sanctum')
             ->postJson("/api/websites/{$website->id}/domain/connect", [
                 'domain' => 'example.com',
                 'method' => 'A_RECORD',
             ])
-            ->assertCreated();
+            ->assertUnprocessable();
 
-        $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/websites/{$website->id}/domain/verify")
-            ->assertOk()
-            ->assertJsonPath('connection.connection_status', 'pending')
-            ->assertJsonPath('connection.domain', null);
+        $this->assertDatabaseHas('websites', [
+            'id' => $website->id,
+            'domain' => null,
+            'pending_domain' => null,
+            'validated_domain' => 'example.com',
+            'connection_status' => 'validation_required',
+        ]);
 
         Http::assertNothingSent();
+    }
+
+    public function test_validation_rejects_a_domain_already_assigned_to_another_website(): void
+    {
+        $admin = User::factory()->create(['role_id' => 2]);
+        $website = Website::query()->create([
+            'name' => 'Website one',
+            'url' => 'https://one.example.test/',
+            'admin_id' => $admin->id,
+            'domain' => 'example.com',
+        ]);
+        $otherWebsite = Website::query()->create([
+            'name' => 'Website two',
+            'url' => 'https://two.example.test/',
+            'admin_id' => $admin->id,
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/websites/{$otherWebsite->id}/domain/validate", [
+                'domain' => 'www.example.com',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('domain');
+    }
+
+    public function test_background_verification_activates_a_domain_and_updates_ssl_status(): void
+    {
+        $admin = User::factory()->create(['role_id' => 2]);
+        $website = Website::query()->create([
+            'name' => 'Example site',
+            'url' => 'https://temporary.example.test/',
+            'admin_id' => $admin->id,
+            'pending_domain' => 'example.com',
+            'domain_connection_method' => 'A_RECORD',
+            'dns_verification_status' => 'validation_successful',
+            'connection_status' => 'pending_activation',
+            'ssl_status' => 'ssl_pending',
+        ]);
+        $this->mock(WebsiteDnsLookupService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('ipv4')->with('example.com')->twice()->andReturn(['192.0.2.10']);
+            $mock->shouldReceive('ipv4')->with('www.example.com')->twice()->andReturn(['192.0.2.10']);
+        });
+        $this->mock(WebsiteTlsProbeService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('hasValidCertificate')->with('example.com', '192.0.2.10')->once()->andReturn(true);
+            $mock->shouldReceive('hasValidCertificate')->with('www.example.com', '192.0.2.10')->once()->andReturn(true);
+        });
+
+        (new VerifyWebsiteDomain($website->id))->handle(app(WebsiteDomainService::class));
+
+        $this->assertDatabaseHas('websites', [
+            'id' => $website->id,
+            'domain' => 'example.com',
+            'pending_domain' => null,
+            'connection_status' => 'active',
+            'dns_verification_status' => 'validation_successful',
+            'ssl_status' => 'ssl_active',
+        ]);
+    }
+
+    public function test_background_verification_keeps_pending_activation_during_dns_propagation(): void
+    {
+        $admin = User::factory()->create(['role_id' => 2]);
+        $website = Website::query()->create([
+            'name' => 'Example site',
+            'url' => 'https://temporary.example.test/',
+            'admin_id' => $admin->id,
+            'pending_domain' => 'example.com',
+            'domain_connection_method' => 'A_RECORD',
+            'dns_verification_status' => 'validation_successful',
+            'connection_status' => 'pending_activation',
+            'ssl_status' => 'ssl_pending',
+        ]);
+        $this->mock(WebsiteDnsLookupService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('ipv4')->with('example.com')->once()->andReturn([]);
+            $mock->shouldReceive('ipv4')->with('www.example.com')->once()->andReturn(['192.0.2.10']);
+        });
+        $this->mock(WebsiteTlsProbeService::class, function (MockInterface $mock): void {
+            $mock->shouldNotReceive('hasValidCertificate');
+        });
+
+        (new VerifyWebsiteDomain($website->id))->handle(app(WebsiteDomainService::class));
+
+        $this->assertDatabaseHas('websites', [
+            'id' => $website->id,
+            'domain' => null,
+            'pending_domain' => 'example.com',
+            'connection_status' => 'pending_activation',
+            'ssl_status' => 'ssl_pending',
+        ]);
+    }
+
+    public function test_production_domain_information_never_returns_a_local_server_ip(): void
+    {
+        config([
+            'app.env' => 'production',
+            'app.url' => 'https://localhost',
+            'services.website.server_ip' => '127.0.0.1',
+            'services.website.public_host' => 'localhost',
+        ]);
+        $admin = User::factory()->create(['role_id' => 2]);
+        $website = Website::query()->create([
+            'name' => 'Example site',
+            'url' => 'https://temporary.example.test/',
+            'admin_id' => $admin->id,
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson("/api/websites/{$website->id}/domain")
+            ->assertOk()
+            ->assertJsonPath('connection.server_ip', null);
     }
 
     public function test_nameserver_mode_requires_real_delegation_and_an_active_zone(): void

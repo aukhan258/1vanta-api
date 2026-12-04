@@ -23,6 +23,28 @@ class WebsiteDomainController extends Controller
         return response()->json(['connection' => $this->domains->information($website)]);
     }
 
+    public function validate(Request $request, Website $website): JsonResponse
+    {
+        Gate::authorize('update', $website);
+
+        $request->merge(['domain' => $this->normalizeDomain((string) $request->input('domain', ''))]);
+        $attributes = $request->validate([
+            'domain' => [
+                'required',
+                'string',
+                'max:253',
+                'regex:/\A(?=.{1,253}\z)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}\z/',
+            ],
+        ]);
+        $this->assertDomainAvailable($attributes['domain'], $website);
+
+        try {
+            return response()->json($this->domains->validateDomain($website, $attributes['domain']));
+        } catch (IntegrationException $exception) {
+            return response()->json(['message' => $exception->getMessage()], $exception->statusCode);
+        }
+    }
+
     public function connect(Request $request, Website $website): JsonResponse
     {
         Gate::authorize('update', $website);
@@ -39,19 +61,7 @@ class WebsiteDomainController extends Controller
             ],
             'method' => ['required', Rule::in(['A_RECORD', 'NAMESERVER'])],
         ]);
-        $aliases = [$attributes['domain'], 'www.'.$attributes['domain']];
-        $claimedByAnotherWebsite = Website::query()
-            ->where('id', '<>', $website->id)
-            ->where(function ($query) use ($aliases) {
-                $query->whereIn('domain', $aliases)
-                    ->orWhereIn('pending_domain', $aliases);
-            })
-            ->exists();
-        if ($claimedByAnotherWebsite) {
-            throw ValidationException::withMessages([
-                'domain' => 'This domain or its www alias is already assigned to another website.',
-            ]);
-        }
+        $this->assertDomainAvailable($attributes['domain'], $website);
 
         try {
             return response()->json(
@@ -60,6 +70,24 @@ class WebsiteDomainController extends Controller
             );
         } catch (IntegrationException $exception) {
             return response()->json(['message' => $exception->getMessage()], $exception->statusCode);
+        }
+    }
+
+    private function assertDomainAvailable(string $domain, Website $website): void
+    {
+        $aliases = [$domain, 'www.'.$domain];
+        $claimedByAnotherWebsite = Website::query()
+            ->where('id', '<>', $website->id)
+            ->where(function ($query) use ($aliases) {
+                $query->whereIn('domain', $aliases)
+                    ->orWhereIn('pending_domain', $aliases);
+            })
+            ->exists();
+
+        if ($claimedByAnotherWebsite) {
+            throw ValidationException::withMessages([
+                'domain' => 'This domain or its www alias is already assigned to another website.',
+            ]);
         }
     }
 

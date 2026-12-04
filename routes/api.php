@@ -46,6 +46,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::delete('/websites/{website}/dns/records/{recordId}', [WebsiteDnsController::class, 'destroy'])
         ->where('recordId', '[A-Za-z0-9_-]+');
     Route::get('/websites/{website}/domain', [WebsiteDomainController::class, 'show']);
+    Route::post('/websites/{website}/domain/validate', [WebsiteDomainController::class, 'validate']);
     Route::post('/websites/{website}/domain/connect', [WebsiteDomainController::class, 'connect']);
     Route::post('/websites/{website}/domain/verify', [WebsiteDomainController::class, 'verify']);
     Route::get('/websites/{website}/creation-status', [WebsiteController::class, 'creationStatus']);

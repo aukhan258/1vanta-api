@@ -48,7 +48,7 @@ return [
 
     'website' => [
         'server_ip' => env('WEBSITE_SERVER_IP'),
-        'public_host' => env('WEBSITE_PUBLIC_HOST', env('FRONTEND_URL')),
+        'public_host' => env('WEBSITE_PUBLIC_HOST'),
     ],
 
 ];

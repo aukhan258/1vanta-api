@@ -33,9 +33,23 @@ Website admins connect their Google account from that website’s Search Console
 
 ### Cloudflare DNS
 
-Set `CLOUDFLARE_API_TOKEN` on the Laravel server to the existing platform Cloudflare API token with **Zone:Read**, **Zone:Edit**, and **DNS:Edit** permissions. The server-side integration creates or retrieves zones and manages records only after a domain is delegated to Cloudflare; never expose this token to the frontend. Optionally set `WEBSITE_SERVER_IP` to the public IPv4 address for website traffic. Otherwise, Laravel resolves `WEBSITE_PUBLIC_HOST` (or the configured frontend host / `APP_URL`) dynamically for A-record instructions and verification.
+Set `CLOUDFLARE_API_TOKEN` on the Laravel server to the existing platform Cloudflare API token with **Zone:Read**, **Zone:Edit**, and **DNS:Edit** permissions. The server-side integration creates or retrieves zones and manages records only after a domain is delegated to Cloudflare; never expose this token to the frontend. Set `WEBSITE_SERVER_IP` to the Laravel production server's public IPv4 address. If it is omitted, Laravel resolves the optional `WEBSITE_PUBLIC_HOST` or the Laravel `APP_URL` host; production rejects loopback, private, and reserved addresses. Do not configure the frontend host as `WEBSITE_PUBLIC_HOST`.
 
-Website admins can connect a custom domain with A records at their current DNS provider or delegate nameservers to Cloudflare. A-record mode only verifies DNS and never changes records in Cloudflare. After nameserver delegation and the Cloudflare zone are active, Laravel adds missing unproxied A records for the root and `www` host using the configured website server IP before marking the domain connected. Existing matching records are kept; conflicting A, AAAA, or CNAME records stop the connection without being overwritten. Nameserver mode then enables DNS management.
+Website admins add domains using A records at their existing DNS provider. Configure both the root (`@`) and `www` A records to the Laravel server IP. The dashboard validates both public DNS answers before enabling Add Domain, and Laravel repeats the check when registering the domain. Existing nameserver integrations remain available to existing connections and backend API clients; Cloudflare records are not modified by A-record connections.
+
+After adding a validated domain, Laravel queues activation and TLS checks. Keep a queue worker running:
+
+```sh
+php artisan queue:work --tries=3 --timeout=30
+```
+
+Run Laravel's scheduler once per minute. On Linux, add this cron entry (replace the path with the Laravel project directory):
+
+```cron
+* * * * * cd /path/to/1vanta-api && php artisan schedule:run >> /dev/null 2>&1
+```
+
+On Windows, use Task Scheduler to run `php artisan schedule:run` from the Laravel project directory every minute. The existing database queue tables are created by the framework migrations.
 
 ### Sitemap and llms.txt
 

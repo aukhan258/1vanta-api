@@ -11,6 +11,7 @@ class WebsiteDomainService
         private CloudflareDnsService $cloudflare,
         private WebsiteDnsLookupService $dnsLookup,
         private WebsiteResolverService $resolver,
+        private WebsiteTlsProbeService $tlsProbe,
     ) {}
 
     /**
@@ -21,13 +22,63 @@ class WebsiteDomainService
         return [
             'domain' => $website->domain,
             'pending_domain' => $website->pending_domain,
+            'validated_domain' => $website->validated_domain,
+            'domain_validated_at' => $website->domain_validated_at?->toISOString(),
             'method' => $website->domain_connection_method,
             'nameservers' => $website->cloudflare_nameservers ?? [],
             'dns_verification_status' => $website->dns_verification_status,
             'connection_status' => $website->connection_status,
+            'ssl_status' => $website->ssl_status,
             'server_ip' => $this->serverIp(),
             'cloudflare_configured' => filled(config('services.cloudflare.api_token')),
         ];
+    }
+
+    /**
+     * @return array{valid: bool, server_ip: string, message: string}
+     */
+    public function validateARecords(string $domain): array
+    {
+        $serverIp = $this->serverIp();
+        if ($serverIp === null) {
+            throw new IntegrationException(
+                'The website server IP is not configured. Set WEBSITE_SERVER_IP or WEBSITE_PUBLIC_HOST.',
+                503,
+            );
+        }
+
+        $rootAddresses = $this->dnsLookup->ipv4($domain);
+        $wwwAddresses = $this->dnsLookup->ipv4('www.'.$domain);
+        $valid = $rootAddresses === [$serverIp] && $wwwAddresses === [$serverIp];
+
+        return [
+            'valid' => $valid,
+            'server_ip' => $serverIp,
+            'message' => $valid
+                ? 'Both A records point to the website server.'
+                : 'The root and www A records do not both point to the expected server IP yet. DNS changes can take up to 48 hours to propagate.',
+        ];
+    }
+
+    /**
+     * @return array{valid: bool, server_ip: string, message: string, status: string}
+     */
+    public function validateDomain(Website $website, string $domain): array
+    {
+        if ($website->domain || $website->pending_domain) {
+            throw new IntegrationException('This website already has a domain connection in progress.', 409);
+        }
+
+        $result = $this->validateARecords($domain);
+        $status = $result['valid'] ? 'validation_successful' : 'validation_required';
+        $website->forceFill([
+            'validated_domain' => $domain,
+            'domain_validated_at' => $result['valid'] ? now() : null,
+            'dns_verification_status' => $status,
+            'connection_status' => $status,
+        ])->save();
+
+        return [...$result, 'status' => $status];
     }
 
     /**
@@ -35,12 +86,27 @@ class WebsiteDomainService
      */
     public function connect(Website $website, string $domain, string $method): array
     {
-        if ($website->connection_status === 'connected') {
+        if (in_array($website->connection_status, ['connected', 'active'], true)) {
             throw new IntegrationException('A domain is already connected to this website.', 409);
         }
 
-        if ($method === 'A_RECORD' && $this->serverIp() === null) {
-            throw new IntegrationException('The website server IP is not configured. Set WEBSITE_SERVER_IP or use a public WEBSITE_PUBLIC_HOST.', 503);
+        if ($method === 'A_RECORD' && (
+            $website->validated_domain !== $domain
+            || $website->connection_status !== 'validation_successful'
+            || ! $website->domain_validated_at
+            || $website->domain_validated_at->lt(now()->subMinutes(10))
+        )) {
+            throw new IntegrationException('Validate this domain’s DNS records before adding the domain.', 422);
+        }
+
+        $validation = $method === 'A_RECORD' ? $this->validateARecords($domain) : null;
+        if ($validation && ! $validation['valid']) {
+            $website->forceFill([
+                'domain_validated_at' => null,
+                'dns_verification_status' => 'validation_required',
+                'connection_status' => 'validation_required',
+            ])->save();
+            throw new IntegrationException($validation['message'], 422);
         }
 
         $zone = $method === 'NAMESERVER'
@@ -54,11 +120,14 @@ class WebsiteDomainService
 
         $website->forceFill([
             'pending_domain' => $domain,
+            'validated_domain' => null,
+            'domain_validated_at' => null,
             'domain_connection_method' => $method,
             'cloudflare_zone_id' => $zone['id'] ?? null,
             'cloudflare_nameservers' => $nameservers,
-            'dns_verification_status' => 'pending',
-            'connection_status' => 'pending',
+            'dns_verification_status' => $method === 'A_RECORD' ? 'validation_successful' : 'pending',
+            'connection_status' => $method === 'A_RECORD' ? 'pending_activation' : 'pending',
+            'ssl_status' => $method === 'A_RECORD' ? 'ssl_pending' : 'not_started',
         ])->save();
 
         return [
@@ -78,13 +147,14 @@ class WebsiteDomainService
             throw new IntegrationException('Start a domain connection before verifying it.', 422);
         }
 
-        if ($website->connection_status === 'connected') {
+        if (in_array($website->connection_status, ['connected', 'active'], true)) {
             return [
                 'connection' => $this->information($website),
                 'message' => 'This domain is already connected.',
             ];
         }
 
+        $isPendingActivation = $website->connection_status === 'pending_activation';
         $website->forceFill([
             'connection_status' => 'verification_in_progress',
             'dns_verification_status' => 'verification_in_progress',
@@ -117,15 +187,22 @@ class WebsiteDomainService
             $website->forceFill([
                 'domain' => $website->pending_domain,
                 'pending_domain' => null,
-                'connection_status' => 'connected',
+                'connection_status' => $website->domain_connection_method === 'A_RECORD' ? 'active' : 'connected',
                 'dns_verification_status' => 'connected',
+                'ssl_status' => 'ssl_pending',
             ])->save();
             $this->resolver->clearCacheForWebsite($website);
         } else {
-            $status = $failed ? 'failed' : 'pending';
+            $status = $failed
+                ? 'failed'
+                : ($isPendingActivation
+                    ? 'pending_activation'
+                    : ($website->domain_connection_method === 'NAMESERVER' ? 'pending' : 'validation_required'));
             $website->forceFill([
                 'connection_status' => $status,
-                'dns_verification_status' => $status,
+                'dns_verification_status' => $failed
+                    ? 'failed'
+                    : ($website->domain_connection_method === 'NAMESERVER' ? 'pending' : 'validation_required'),
             ])->save();
         }
 
@@ -135,26 +212,71 @@ class WebsiteDomainService
         ];
     }
 
-    private function verifyARecords(Website $website): array
+    public function checkBackgroundStatus(Website $website): void
     {
-        $serverIp = $this->serverIp();
-        if ($serverIp === null) {
-            throw new IntegrationException('The website server IP is not configured.', 503);
+        if (
+            $website->pending_domain
+            && $website->domain_connection_method === 'A_RECORD'
+            && $website->connection_status === 'pending_activation'
+        ) {
+            $pendingDomain = $website->pending_domain;
+            if ($this->validateARecords($pendingDomain)['valid']) {
+                $updated = Website::query()
+                    ->whereKey($website->id)
+                    ->where('pending_domain', $pendingDomain)
+                    ->where('connection_status', 'pending_activation')
+                    ->update([
+                        'domain' => $pendingDomain,
+                        'pending_domain' => null,
+                        'connection_status' => 'active',
+                        'dns_verification_status' => 'validation_successful',
+                        'ssl_status' => 'ssl_pending',
+                    ]);
+
+                if ($updated > 0) {
+                    $website->refresh();
+                    $this->resolver->clearCacheForWebsite($website);
+                }
+            }
         }
 
-        $domain = $website->pending_domain;
-        $rootMatches = $this->dnsLookup->ipv4($domain) === [$serverIp];
-        $wwwMatches = $this->dnsLookup->ipv4('www.'.$domain) === [$serverIp];
+        $website->refresh();
+        if (
+            ! $website->domain
+            || ! in_array($website->connection_status, ['active', 'connected'], true)
+            || $website->ssl_status === 'ssl_active'
+        ) {
+            return;
+        }
 
-        if ($rootMatches && $wwwMatches) {
+        if ($website->ssl_status !== 'ssl_pending') {
+            $website->forceFill(['ssl_status' => 'ssl_pending'])->save();
+        }
+
+        $serverIp = $this->serverIp();
+        if (
+            $serverIp === null
+            || $this->dnsLookup->ipv4($website->domain) !== [$serverIp]
+            || $this->dnsLookup->ipv4('www.'.$website->domain) !== [$serverIp]
+        ) {
+            return;
+        }
+
+        $rootCertificateIsValid = $this->tlsProbe->hasValidCertificate($website->domain, $serverIp);
+        $wwwCertificateIsValid = $this->tlsProbe->hasValidCertificate('www.'.$website->domain, $serverIp);
+        if ($rootCertificateIsValid && $wwwCertificateIsValid) {
+            $website->forceFill(['ssl_status' => 'ssl_active'])->save();
+        }
+    }
+
+    private function verifyARecords(Website $website): array
+    {
+        $validation = $this->validateARecords($website->pending_domain);
+        if ($validation['valid']) {
             return [true, 'Both DNS records point to the website server. The domain is connected.', false];
         }
 
-        return [
-            false,
-            'The root and www A records do not both point to the expected server IP yet. DNS changes can take up to 48 hours to propagate.',
-            false,
-        ];
+        return [false, $validation['message'], false];
     }
 
     private function verifyNameservers(Website $website): array
@@ -190,8 +312,13 @@ class WebsiteDomainService
 
     private function serverIp(): ?string
     {
+        $production = config('app.env') === 'production';
         $configuredIp = config('services.website.server_ip');
-        if (is_string($configuredIp) && filter_var($configuredIp, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        if (
+            is_string($configuredIp)
+            && filter_var($configuredIp, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+            && (! $production || $this->isPublicIpv4($configuredIp))
+        ) {
             return $configuredIp;
         }
 
@@ -205,18 +332,24 @@ class WebsiteDomainService
             return null;
         }
         if (filter_var($hostname, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-            return $hostname;
+            return ! $production || $this->isPublicIpv4($hostname) ? $hostname : null;
         }
 
         $resolved = gethostbyname($hostname);
 
         return $resolved !== $hostname
-            && filter_var(
-                $resolved,
-                FILTER_VALIDATE_IP,
-                FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
-            )
+            && filter_var($resolved, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+            && (! $production || $this->isPublicIpv4($resolved))
             ? $resolved
             : null;
+    }
+
+    private function isPublicIpv4(string $ip): bool
+    {
+        return filter_var(
+            $ip,
+            FILTER_VALIDATE_IP,
+            FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
+        ) !== false;
     }
 }
