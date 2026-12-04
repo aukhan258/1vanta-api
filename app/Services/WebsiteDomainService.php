@@ -90,25 +90,7 @@ class WebsiteDomainService
             throw new IntegrationException('A domain is already connected to this website.', 409);
         }
 
-        if ($method === 'A_RECORD' && (
-            $website->validated_domain !== $domain
-            || $website->connection_status !== 'validation_successful'
-            || ! $website->domain_validated_at
-            || $website->domain_validated_at->lt(now()->subMinutes(10))
-        )) {
-            throw new IntegrationException('Validate this domain’s DNS records before adding the domain.', 422);
-        }
-
         $validation = $method === 'A_RECORD' ? $this->validateARecords($domain) : null;
-        if ($validation && ! $validation['valid']) {
-            $website->forceFill([
-                'domain_validated_at' => null,
-                'dns_verification_status' => 'validation_required',
-                'connection_status' => 'validation_required',
-            ])->save();
-            throw new IntegrationException($validation['message'], 422);
-        }
-
         $zone = $method === 'NAMESERVER'
             ? $this->cloudflare->createOrRetrieveZone($domain)
             : null;
@@ -125,7 +107,9 @@ class WebsiteDomainService
             'domain_connection_method' => $method,
             'cloudflare_zone_id' => $zone['id'] ?? null,
             'cloudflare_nameservers' => $nameservers,
-            'dns_verification_status' => $method === 'A_RECORD' ? 'validation_successful' : 'pending',
+            'dns_verification_status' => $method === 'A_RECORD'
+                ? ($validation['valid'] ? 'validation_successful' : 'validation_required')
+                : 'pending',
             'connection_status' => $method === 'A_RECORD' ? 'pending_activation' : 'pending',
             'ssl_status' => $method === 'A_RECORD' ? 'ssl_pending' : 'not_started',
         ])->save();
@@ -134,7 +118,9 @@ class WebsiteDomainService
             'connection' => $this->information($website->refresh()),
             'message' => $method === 'NAMESERVER'
                 ? 'Update the nameservers at your domain registrar, then verify the delegation here.'
-                : 'Add the two A records at your current DNS provider, then verify them here.',
+                : ($validation['valid']
+                    ? 'Domain added. Activation will be checked automatically.'
+                    : 'Domain added. DNS is not pointing to the server yet; it will activate automatically once both A records match.'),
         ];
     }
 

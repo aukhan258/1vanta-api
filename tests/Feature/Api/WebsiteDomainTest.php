@@ -90,12 +90,12 @@ class WebsiteDomainTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_a_record_mode_stays_pending_when_dns_is_not_ready(): void
+    public function test_a_record_domain_can_be_added_before_dns_propagates(): void
     {
         Http::fake();
         $this->mock(WebsiteDnsLookupService::class, function (MockInterface $mock): void {
-            $mock->shouldReceive('ipv4')->with('example.com')->once()->andReturn([]);
-            $mock->shouldReceive('ipv4')->with('www.example.com')->once()->andReturn(['192.0.2.10']);
+            $mock->shouldReceive('ipv4')->with('example.com')->twice()->andReturn([]);
+            $mock->shouldReceive('ipv4')->with('www.example.com')->twice()->andReturn(['192.0.2.10']);
         });
 
         $admin = User::factory()->create(['role_id' => 2]);
@@ -117,17 +117,54 @@ class WebsiteDomainTest extends TestCase
                 'domain' => 'example.com',
                 'method' => 'A_RECORD',
             ])
-            ->assertUnprocessable();
+            ->assertCreated()
+            ->assertJsonPath('connection.pending_domain', 'example.com')
+            ->assertJsonPath('connection.connection_status', 'pending_activation')
+            ->assertJsonPath('connection.dns_verification_status', 'validation_required')
+            ->assertJsonPath('message', 'Domain added. DNS is not pointing to the server yet; it will activate automatically once both A records match.');
 
         $this->assertDatabaseHas('websites', [
             'id' => $website->id,
             'domain' => null,
-            'pending_domain' => null,
-            'validated_domain' => 'example.com',
-            'connection_status' => 'validation_required',
+            'pending_domain' => 'example.com',
+            'validated_domain' => null,
+            'connection_status' => 'pending_activation',
         ]);
 
         Http::assertNothingSent();
+    }
+
+    public function test_a_record_domain_can_be_added_without_running_validation_first(): void
+    {
+        Http::fake();
+        $this->mock(WebsiteDnsLookupService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('ipv4')->with('example.com')->once()->andReturn([]);
+            $mock->shouldReceive('ipv4')->with('www.example.com')->once()->andReturn([]);
+        });
+
+        $admin = User::factory()->create(['role_id' => 2]);
+        $website = Website::query()->create([
+            'name' => 'Example site',
+            'url' => 'https://temporary.example.test/',
+            'admin_id' => $admin->id,
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/websites/{$website->id}/domain/connect", [
+                'domain' => 'example.com',
+                'method' => 'A_RECORD',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('connection.pending_domain', 'example.com')
+            ->assertJsonPath('connection.connection_status', 'pending_activation')
+            ->assertJsonPath('connection.dns_verification_status', 'validation_required');
+
+        $this->assertDatabaseHas('websites', [
+            'id' => $website->id,
+            'pending_domain' => 'example.com',
+            'validated_domain' => null,
+            'connection_status' => 'pending_activation',
+        ]);
     }
 
     public function test_validation_rejects_a_domain_already_assigned_to_another_website(): void
