@@ -240,6 +240,27 @@ class WebsiteDomainTest extends TestCase
             ->assertJsonPath('connection.server_ip', null);
     }
 
+    public function test_production_requires_the_explicit_server_ip_instead_of_resolving_a_dns_host(): void
+    {
+        config([
+            'app.env' => 'production',
+            'app.url' => 'https://api.example.test',
+            'services.website.server_ip' => null,
+            'services.website.public_host' => '1.1.1.1',
+        ]);
+        $admin = User::factory()->create(['role_id' => 2]);
+        $website = Website::query()->create([
+            'name' => 'Example site',
+            'url' => 'https://temporary.example.test/',
+            'admin_id' => $admin->id,
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson("/api/websites/{$website->id}/domain")
+            ->assertOk()
+            ->assertJsonPath('connection.server_ip', null);
+    }
+
     public function test_nameserver_mode_requires_real_delegation_and_an_active_zone(): void
     {
         config(['services.cloudflare.api_token' => 'platform-token']);

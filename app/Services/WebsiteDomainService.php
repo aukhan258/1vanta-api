@@ -322,6 +322,10 @@ class WebsiteDomainService
             return $configuredIp;
         }
 
+        if ($production) {
+            return null;
+        }
+
         $publicHost = config('services.website.public_host');
         $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
         $hostname = is_string($publicHost) && trim($publicHost) !== ''
