@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\VerifyWebsiteDomain;
+use App\Jobs\VerifyWebsiteDomains;
 use App\Models\Website;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -26,3 +27,16 @@ Schedule::call(function (): void {
         ->pluck('id')
         ->each(static fn (int $websiteId) => VerifyWebsiteDomain::dispatch($websiteId));
 })->name('verify-website-domains')->everyMinute()->withoutOverlapping();
+
+Schedule::call(function (): void {
+    Website::query()
+        ->whereHas('domains', function ($query): void {
+            $query->where('connection_status', 'pending_activation')
+                ->orWhere(function ($query): void {
+                    $query->whereIn('connection_status', ['active', 'connected'])
+                        ->whereIn('ssl_status', ['ssl_pending', 'not_started']);
+                });
+        })
+        ->pluck('id')
+        ->each(static fn (int $websiteId) => VerifyWebsiteDomains::dispatch($websiteId));
+})->name('verify-website-domain-records')->everyMinute()->withoutOverlapping();

@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\WebsiteContentToolsController;
 use App\Http\Controllers\Api\WebsiteController;
 use App\Http\Controllers\Api\WebsiteDnsController;
 use App\Http\Controllers\Api\WebsiteDomainController;
+use App\Http\Controllers\Api\WebsiteDomainsController;
 use App\Http\Controllers\Api\WebsiteMediaController;
 use App\Http\Controllers\Api\WebsitePageController;
 use App\Http\Controllers\Api\WebsiteSearchConsoleController;
@@ -49,6 +50,14 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/websites/{website}/domain/validate', [WebsiteDomainController::class, 'validate']);
     Route::post('/websites/{website}/domain/connect', [WebsiteDomainController::class, 'connect']);
     Route::post('/websites/{website}/domain/verify', [WebsiteDomainController::class, 'verify']);
+    Route::get('/websites/{website}/domains', [WebsiteDomainsController::class, 'index']);
+    Route::post('/websites/{website}/domains', [WebsiteDomainsController::class, 'store']);
+    Route::post('/websites/{website}/domains/{domain}/verify', [WebsiteDomainsController::class, 'verify'])
+        ->scopeBindings();
+    Route::patch('/websites/{website}/domains/{domain}/primary', [WebsiteDomainsController::class, 'makePrimary'])
+        ->scopeBindings();
+    Route::delete('/websites/{website}/domains/{domain}', [WebsiteDomainsController::class, 'destroy'])
+        ->scopeBindings();
     Route::get('/websites/{website}/creation-status', [WebsiteController::class, 'creationStatus']);
     Route::get('/websites/{website}/design', [WebsiteController::class, 'design']);
     Route::patch('/websites/{website}/design', [WebsiteController::class, 'updateDesign']);

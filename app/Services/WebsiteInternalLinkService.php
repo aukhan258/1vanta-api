@@ -240,6 +240,7 @@ class WebsiteInternalLinkService
 
         if (isset($parsed['host'])) {
             $websiteHosts = array_filter([
+                $website->primary_domain,
                 $website->domain,
                 parse_url($website->url, PHP_URL_HOST),
             ]);

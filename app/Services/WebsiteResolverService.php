@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Website;
+use App\Models\WebsiteDomain;
 use App\Models\WebsitePage;
 use Illuminate\Support\Facades\Cache;
 
@@ -20,14 +21,27 @@ class WebsiteResolverService
     public function resolveWebsite(string $host): array
     {
         $host = strtolower(rtrim($host, '.'));
+        $rootHost = str_starts_with($host, 'www.') ? substr($host, 4) : $host;
 
         $website = Cache::get(
             "website:by-host:{$host}",
-            fn () => Website::query()
-                ->active()
-                ->byDomain($host)
-                ->with(['admin:id,firstname,lastname,email,role_id'])
-                ->first(['id', 'admin_id', 'name', 'domain', 'url', 'category', 'description', 'logo', 'favicon', 'status', 'language', 'timezone', 'settings']),
+            function () use ($host, $rootHost): ?Website {
+                $domainRecord = WebsiteDomain::query()
+                    ->where('domain', $rootHost)
+                    ->whereIn('connection_status', ['active', 'connected'])
+                    ->with('website')
+                    ->first();
+                $website = $domainRecord?->website;
+
+                if (! $website || $website->status !== 'active') {
+                    $website = Website::query()
+                        ->active()
+                        ->byDomain($host)
+                        ->first();
+                }
+
+                return $website?->loadMissing('admin:id,firstname,lastname,email,role_id');
+            },
         );
 
         $design = $website ? $this->design->resolve($website) : null;
@@ -89,7 +103,7 @@ class WebsiteResolverService
             'id' => $website->id,
             'admin_id' => $website->admin_id,
             'name' => $website->name,
-            'domain' => $website->domain,
+            'domain' => $website->primary_domain ?? $website->domain,
             'url' => $website->url,
             'category' => $website->category,
             'description' => $website->description,
@@ -129,9 +143,16 @@ class WebsiteResolverService
     {
         $hosts = array_filter([
             $website->domain,
+            $website->primary_domain,
             $website->domain ? 'www.'.$website->domain : null,
+            $website->primary_domain ? 'www.'.$website->primary_domain : null,
             $website->url ? parse_url($website->url, PHP_URL_HOST) : null,
         ]);
+
+        foreach ($website->domains()->pluck('domain') as $domain) {
+            $hosts[] = $domain;
+            $hosts[] = 'www.'.$domain;
+        }
 
         foreach (array_unique($hosts) as $host) {
             Cache::forget('website:by-host:'.strtolower(rtrim($host, '.')));

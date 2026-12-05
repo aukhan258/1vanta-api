@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Exceptions\IntegrationException;
 use App\Http\Controllers\Controller;
 use App\Models\Website;
+use App\Models\WebsiteDomain;
 use App\Services\WebsiteDomainService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -82,9 +83,16 @@ class WebsiteDomainController extends Controller
                 $query->whereIn('domain', $aliases)
                     ->orWhereIn('pending_domain', $aliases);
             })
+            ->exists()
+            || WebsiteDomain::query()
+                ->whereIn('domain', $aliases)
+                ->where('website_id', '<>', $website->id)
+                ->exists();
+        $alreadyAssignedToWebsite = $website->domains()
+            ->whereIn('domain', $aliases)
             ->exists();
 
-        if ($claimedByAnotherWebsite) {
+        if ($claimedByAnotherWebsite || $alreadyAssignedToWebsite) {
             throw ValidationException::withMessages([
                 'domain' => 'This domain or its www alias is already assigned to another website.',
             ]);

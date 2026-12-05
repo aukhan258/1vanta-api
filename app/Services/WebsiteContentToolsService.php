@@ -78,7 +78,7 @@ class WebsiteContentToolsService
         $scheme = isset($parsed['scheme']) && in_array($parsed['scheme'], ['http', 'https'], true)
             ? $parsed['scheme']
             : 'https';
-        $host = $website->domain ?: ($parsed['host'] ?? null);
+        $host = $website->primary_domain ?: ($website->domain ?: ($parsed['host'] ?? null));
 
         if (! is_string($host) || ! preg_match('/\A(?=.{1,253}\z)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*\z/', $host)) {
             $host = $parsed['host'] ?? 'localhost';

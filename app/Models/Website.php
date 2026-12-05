@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['admin_id', 'name', 'domain', 'pending_domain', 'validated_domain', 'domain_validated_at', 'domain_connection_method', 'cloudflare_zone_id', 'cloudflare_nameservers', 'dns_verification_status', 'connection_status', 'ssl_status', 'url', 'category', 'description', 'logo', 'favicon', 'status', 'language', 'timezone', 'settings', 'creation_status', 'creation_started_at', 'creation_ends_at', 'google_analytics_property_id'])]
+#[Fillable(['admin_id', 'name', 'domain', 'primary_domain', 'pending_domain', 'validated_domain', 'domain_validated_at', 'domain_connection_method', 'cloudflare_zone_id', 'cloudflare_nameservers', 'dns_verification_status', 'connection_status', 'ssl_status', 'url', 'category', 'description', 'logo', 'favicon', 'status', 'language', 'timezone', 'settings', 'creation_status', 'creation_started_at', 'creation_ends_at', 'google_analytics_property_id'])]
 class Website extends Model
 {
     protected $casts = [
@@ -32,6 +32,16 @@ class Website extends Model
     public function media(): HasMany
     {
         return $this->hasMany(WebsiteMedia::class);
+    }
+
+    public function domains(): HasMany
+    {
+        return $this->hasMany(WebsiteDomain::class);
+    }
+
+    public function primaryDomainRecord(): HasOne
+    {
+        return $this->hasOne(WebsiteDomain::class)->where('is_primary', true);
     }
 
     public function teamMembers(): HasMany

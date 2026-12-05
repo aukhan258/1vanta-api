@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\IntegrationException;
 use App\Models\Website;
+use App\Models\WebsiteDomain;
 
 class WebsiteDomainService
 {
@@ -65,7 +66,7 @@ class WebsiteDomainService
      */
     public function validateDomain(Website $website, string $domain): array
     {
-        if ($website->domain || $website->pending_domain) {
+        if ($website->domain || $website->pending_domain || $website->domains()->exists()) {
             throw new IntegrationException('This website already has a domain connection in progress.', 409);
         }
 
@@ -86,7 +87,10 @@ class WebsiteDomainService
      */
     public function connect(Website $website, string $domain, string $method): array
     {
-        if (in_array($website->connection_status, ['connected', 'active'], true)) {
+        if (
+            in_array($website->connection_status, ['connected', 'active'], true)
+            || $website->domains()->exists()
+        ) {
             throw new IntegrationException('A domain is already connected to this website.', 409);
         }
 
@@ -113,6 +117,7 @@ class WebsiteDomainService
             'connection_status' => $method === 'A_RECORD' ? 'pending_activation' : 'pending',
             'ssl_status' => $method === 'A_RECORD' ? 'ssl_pending' : 'not_started',
         ])->save();
+        $this->syncDomainRecord($website->refresh(), $domain);
 
         return [
             'connection' => $this->information($website->refresh()),
@@ -165,6 +170,7 @@ class WebsiteDomainService
                 'connection_status' => 'failed',
                 'dns_verification_status' => 'failed',
             ])->save();
+            $this->syncDomainRecord($website->refresh(), $website->pending_domain);
 
             throw $exception;
         }
@@ -192,8 +198,11 @@ class WebsiteDomainService
             ])->save();
         }
 
+        $website->refresh();
+        $this->syncDomainRecord($website, $website->pending_domain ?? $website->domain);
+
         return [
-            'connection' => $this->information($website->refresh()),
+            'connection' => $this->information($website),
             'message' => $message,
         ];
     }
@@ -222,6 +231,7 @@ class WebsiteDomainService
                 if ($updated > 0) {
                     $website->refresh();
                     $this->resolver->clearCacheForWebsite($website);
+                    $this->syncDomainRecord($website, $pendingDomain);
                 }
             }
         }
@@ -253,6 +263,8 @@ class WebsiteDomainService
         if ($rootCertificateIsValid && $wwwCertificateIsValid) {
             $website->forceFill(['ssl_status' => 'ssl_active'])->save();
         }
+
+        $this->syncDomainRecord($website->refresh(), $website->domain);
     }
 
     private function verifyARecords(Website $website): array
@@ -341,5 +353,38 @@ class WebsiteDomainService
             FILTER_VALIDATE_IP,
             FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
         ) !== false;
+    }
+
+    private function syncDomainRecord(Website $website, ?string $domain): void
+    {
+        if (! $domain) {
+            return;
+        }
+
+        $record = WebsiteDomain::query()->firstOrNew(['domain' => $domain]);
+        if ($record->exists && $record->website_id !== $website->id) {
+            throw new IntegrationException('This domain is already assigned to another website.', 409);
+        }
+
+        $isConnected = in_array($website->connection_status, ['active', 'connected'], true)
+            && $website->domain === $domain;
+        $isPrimary = $isConnected
+            && ($website->primary_domain === $domain || $website->primary_domain === null);
+
+        $record->forceFill([
+            'website_id' => $website->id,
+            'method' => $website->domain_connection_method,
+            'dns_verification_status' => $website->dns_verification_status,
+            'connection_status' => $website->connection_status,
+            'ssl_status' => $website->ssl_status,
+            'cloudflare_zone_id' => $website->cloudflare_zone_id,
+            'cloudflare_nameservers' => $website->cloudflare_nameservers,
+            'domain_validated_at' => $website->domain_validated_at,
+            'is_primary' => $isPrimary,
+        ])->save();
+
+        if ($isPrimary) {
+            $website->forceFill(['primary_domain' => $domain])->save();
+        }
     }
 }
