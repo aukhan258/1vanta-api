@@ -31,7 +31,13 @@ Schedule::call(function (): void {
 Schedule::call(function (): void {
     Website::query()
         ->whereHas('domains', function ($query): void {
-            $query->where('connection_status', 'pending_activation')
+            $query->where(function ($query): void {
+                $query->where('connection_status', 'pending_activation')
+                    ->orWhere(function ($query): void {
+                        $query->where('method', 'NAMESERVER')
+                            ->where('connection_status', 'pending');
+                    });
+            })
                 ->orWhere(function ($query): void {
                     $query->whereIn('connection_status', ['active', 'connected'])
                         ->whereIn('ssl_status', ['ssl_pending', 'not_started']);

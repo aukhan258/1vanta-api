@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\IntegrationException;
 use App\Models\Website;
+use App\Models\WebsiteDomain;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -39,16 +40,83 @@ class CloudflareDnsService
             throw new IntegrationException('The website server IP is not a valid IPv4 address.', 503);
         }
 
-        $zone = $this->zoneDetails($website->cloudflare_zone_id);
+        $this->ensureWebsiteTrafficRecords(
+            $website->cloudflare_zone_id,
+            $website->pending_domain,
+            $serverIp,
+            false,
+        );
+    }
+
+    public function createMissingWebsiteDomainTrafficRecords(WebsiteDomain $domain, string $serverIp): void
+    {
         if (
-            strtolower((string) ($zone['name'] ?? '')) !== strtolower($website->pending_domain)
+            $domain->method !== 'NAMESERVER'
+            || $domain->connection_status !== 'verification_in_progress'
+            || ! $domain->cloudflare_zone_id
+        ) {
+            throw new IntegrationException('A verified nameserver setup is required to configure website DNS.', 422);
+        }
+        if (filter_var($serverIp, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
+            throw new IntegrationException('The website server IP is not a valid IPv4 address.', 503);
+        }
+
+        $this->ensureWebsiteTrafficRecords(
+            $domain->cloudflare_zone_id,
+            $domain->domain,
+            $serverIp,
+            true,
+        );
+    }
+
+    public function websiteDomainTrafficIsProxied(WebsiteDomain $domain, string $serverIp): bool
+    {
+        if ($domain->method !== 'NAMESERVER' || ! $domain->cloudflare_zone_id) {
+            return false;
+        }
+
+        $zone = $this->zoneDetails($domain->cloudflare_zone_id);
+        if (
+            strtolower((string) ($zone['name'] ?? '')) !== strtolower($domain->domain)
+            || ($zone['status'] ?? null) !== 'active'
+        ) {
+            return false;
+        }
+
+        $records = $this->zoneRecords($domain->cloudflare_zone_id);
+        foreach ([$domain->domain, 'www.'.$domain->domain] as $host) {
+            $record = collect($records)->first(
+                static fn (array $candidate): bool => strtoupper((string) ($candidate['type'] ?? '')) === 'A'
+                    && strtolower(rtrim((string) ($candidate['name'] ?? ''), '.')) === strtolower($host),
+            );
+            if (
+                ! is_array($record)
+                || ($record['content'] ?? null) !== $serverIp
+                || ($record['proxied'] ?? false) !== true
+            ) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function ensureWebsiteTrafficRecords(
+        string $zoneId,
+        string $domain,
+        string $serverIp,
+        bool $proxied,
+    ): void {
+        $zone = $this->zoneDetails($zoneId);
+        if (
+            strtolower((string) ($zone['name'] ?? '')) !== strtolower($domain)
             || ($zone['status'] ?? null) !== 'active'
         ) {
             throw new IntegrationException('The Cloudflare zone is not active for this domain.', 409);
         }
 
-        $hosts = [$website->pending_domain, 'www.'.$website->pending_domain];
-        $records = $this->zoneRecords($website->cloudflare_zone_id);
+        $hosts = [$domain, 'www.'.$domain];
+        $records = $this->zoneRecords($zoneId);
         $missingHosts = [];
 
         foreach ($hosts as $host) {
@@ -67,6 +135,26 @@ class CloudflareDnsService
                             409,
                         );
                     }
+                    if (($record['proxied'] ?? false) !== $proxied) {
+                        if (! is_string($record['id'] ?? null)) {
+                            throw new IntegrationException('Cloudflare returned an invalid website A record.', 502);
+                        }
+                        $updatedRecord = $this->request(
+                            'PUT',
+                            '/zones/'.$zoneId.'/dns_records/'.rawurlencode($record['id']),
+                            [],
+                            [
+                                'type' => 'A',
+                                'name' => $host,
+                                'content' => $serverIp,
+                                'ttl' => $record['ttl'] ?? 1,
+                                'proxied' => $proxied,
+                            ],
+                        )['result'] ?? null;
+                        if (! is_array($updatedRecord) || ($updatedRecord['proxied'] ?? null) !== $proxied) {
+                            throw new IntegrationException('Cloudflare did not confirm the website A record proxy setting.', 502);
+                        }
+                    }
                     $hasExpectedARecord = true;
                 } elseif (in_array($type, ['AAAA', 'CNAME'], true)) {
                     throw new IntegrationException(
@@ -82,12 +170,12 @@ class CloudflareDnsService
         }
 
         foreach ($missingHosts as $host) {
-            $record = $this->request('POST', '/zones/'.$website->cloudflare_zone_id.'/dns_records', [], [
+            $record = $this->request('POST', '/zones/'.$zoneId.'/dns_records', [], [
                 'type' => 'A',
                 'name' => $host,
                 'content' => $serverIp,
                 'ttl' => 1,
-                'proxied' => false,
+                'proxied' => $proxied,
             ])['result'] ?? null;
 
             if (
@@ -95,6 +183,7 @@ class CloudflareDnsService
                 || ($record['type'] ?? null) !== 'A'
                 || strtolower(rtrim((string) ($record['name'] ?? ''), '.')) !== strtolower($host)
                 || ($record['content'] ?? null) !== $serverIp
+                || ($record['proxied'] ?? null) !== $proxied
             ) {
                 throw new IntegrationException('Cloudflare did not confirm the website A record.', 502);
             }

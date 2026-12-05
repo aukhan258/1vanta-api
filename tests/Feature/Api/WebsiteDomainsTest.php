@@ -9,7 +9,9 @@ use App\Models\WebsiteDomain;
 use App\Services\WebsiteDnsLookupService;
 use App\Services\WebsiteDomainsService;
 use App\Services\WebsiteTlsProbeService;
+use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
@@ -98,6 +100,161 @@ class WebsiteDomainsTest extends TestCase
         $this->getJson('/api/public-websites?host=www.second.example')
             ->assertOk()
             ->assertJsonPath('website.id', $website->id);
+    }
+
+    public function test_a_custom_domain_can_be_added_with_cloudflare_nameservers(): void
+    {
+        config(['services.cloudflare.api_token' => 'platform-token']);
+        Http::fake(function (ClientRequest $request) {
+            if ($request->method() === 'GET') {
+                return Http::response(['success' => true, 'result' => []]);
+            }
+
+            return Http::response([
+                'success' => true,
+                'result' => [
+                    'id' => 'zone-id',
+                    'name' => 'customer.example',
+                    'status' => 'pending',
+                    'name_servers' => ['ns1.cloudflare.com', 'ns2.cloudflare.com'],
+                ],
+            ], 201);
+        });
+
+        $admin = User::factory()->create(['role_id' => 2]);
+        $website = Website::query()->create([
+            'name' => 'Example site',
+            'url' => 'https://temporary.example.test/',
+            'admin_id' => $admin->id,
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/websites/{$website->id}/domains", [
+                'domain' => 'customer.example',
+                'method' => 'NAMESERVER',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('domain.method', 'NAMESERVER')
+            ->assertJsonPath('domain.nameservers.0', 'ns1.cloudflare.com')
+            ->assertJsonPath('domain.connection_status', 'pending');
+
+        $this->assertDatabaseHas('website_domains', [
+            'website_id' => $website->id,
+            'domain' => 'customer.example',
+            'cloudflare_zone_id' => 'zone-id',
+            'connection_status' => 'pending',
+        ]);
+        Http::assertSent(fn (ClientRequest $request): bool => $request->method() === 'POST'
+            && $request->url() === 'https://api.cloudflare.com/client/v4/zones'
+            && $request['name'] === 'customer.example'
+            && $request['type'] === 'full');
+    }
+
+    public function test_background_check_activates_a_domain_after_nameserver_delegation(): void
+    {
+        config(['services.cloudflare.api_token' => 'platform-token']);
+        $dnsRecords = [];
+        Http::fake(function (ClientRequest $request) use (&$dnsRecords) {
+            if ($request->url() === 'https://api.cloudflare.com/client/v4/zones/zone-id') {
+                return Http::response([
+                    'success' => true,
+                    'result' => [
+                        'id' => 'zone-id',
+                        'name' => 'customer.example',
+                        'status' => 'active',
+                    ],
+                ]);
+            }
+
+            if ($request->method() === 'GET' && str_contains($request->url(), '/dns_records?')) {
+                return Http::response([
+                    'success' => true,
+                    'result' => $dnsRecords,
+                    'result_info' => ['total_pages' => 1],
+                ]);
+            }
+
+            if ($request->method() === 'POST' && str_contains($request->url(), '/dns_records')) {
+                $dnsRecords[] = [
+                    'id' => 'record-'.$request['name'],
+                    'type' => $request['type'],
+                    'name' => $request['name'],
+                    'content' => $request['content'],
+                    'proxied' => $request['proxied'],
+                    'ttl' => $request['ttl'],
+                ];
+
+                return Http::response([
+                    'success' => true,
+                    'result' => end($dnsRecords),
+                ], 201);
+            }
+
+            return Http::response(['success' => true, 'result' => []]);
+        });
+
+        $this->mock(WebsiteDnsLookupService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('nameservers')
+                ->with('customer.example')
+                ->twice()
+                ->andReturn(['ns1.cloudflare.com', 'ns2.cloudflare.com']);
+            $mock->shouldReceive('ipv4')
+                ->with('customer.example')
+                ->once()
+                ->andReturn(['104.16.0.1']);
+            $mock->shouldReceive('ipv4')
+                ->with('www.customer.example')
+                ->once()
+                ->andReturn(['104.16.0.1']);
+        });
+        $this->mock(WebsiteTlsProbeService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('hasValidCertificate')
+                ->with('customer.example', '104.16.0.1')
+                ->once()
+                ->andReturn(true);
+            $mock->shouldReceive('hasValidCertificate')
+                ->with('www.customer.example', '104.16.0.1')
+                ->once()
+                ->andReturn(true);
+        });
+
+        $admin = User::factory()->create(['role_id' => 2]);
+        $website = Website::query()->create([
+            'name' => 'Example site',
+            'url' => 'https://temporary.example.test/',
+            'admin_id' => $admin->id,
+        ]);
+        $domain = WebsiteDomain::query()->create([
+            'website_id' => $website->id,
+            'domain' => 'customer.example',
+            'method' => 'NAMESERVER',
+            'dns_verification_status' => 'pending',
+            'connection_status' => 'pending',
+            'ssl_status' => 'not_started',
+            'cloudflare_zone_id' => 'zone-id',
+            'cloudflare_nameservers' => ['ns1.cloudflare.com', 'ns2.cloudflare.com'],
+        ]);
+
+        (new VerifyWebsiteDomains($website->id))->handle(app(WebsiteDomainsService::class));
+
+        $this->assertDatabaseHas('website_domains', [
+            'id' => $domain->id,
+            'connection_status' => 'active',
+            'dns_verification_status' => 'connected',
+            'ssl_status' => 'ssl_active',
+        ]);
+        $this->assertDatabaseHas('websites', [
+            'id' => $website->id,
+            'primary_domain' => 'customer.example',
+        ]);
+        foreach (['customer.example', 'www.customer.example'] as $hostname) {
+            Http::assertSent(fn (ClientRequest $request): bool => $request->method() === 'POST'
+                && $request->url() === 'https://api.cloudflare.com/client/v4/zones/zone-id/dns_records'
+                && $request['type'] === 'A'
+                && $request['name'] === $hostname
+                && $request['content'] === '192.0.2.10'
+                && $request['proxied'] === true);
+        }
     }
 
     public function test_pending_domains_do_not_resolve_and_domains_cannot_be_claimed_twice(): void

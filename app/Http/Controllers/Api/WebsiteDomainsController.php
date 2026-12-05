@@ -37,11 +37,15 @@ class WebsiteDomainsController extends Controller
                 'regex:/\A(?=.{1,253}\z)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}\z/',
                 Rule::unique('website_domains', 'domain'),
             ],
+            'method' => ['sometimes', Rule::in(['A_RECORD', 'NAMESERVER'])],
         ]);
         $this->assertDomainAvailable($attributes['domain'], $website);
 
         try {
-            return response()->json($this->domains->connect($website, $attributes['domain']), 201);
+            return response()->json(
+                $this->domains->connect($website, $attributes['domain'], $attributes['method'] ?? 'A_RECORD'),
+                201,
+            );
         } catch (IntegrationException $exception) {
             return response()->json(['message' => $exception->getMessage()], $exception->statusCode);
         }
