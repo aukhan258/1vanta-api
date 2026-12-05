@@ -133,6 +133,36 @@ class WebsiteDomainsTest extends TestCase
             ->assertJsonPath('website', null);
     }
 
+    public function test_verified_custom_domain_is_rendered_by_laravel_web_route(): void
+    {
+        $website = Website::query()->create([
+            'name' => 'Laravel rendered website',
+            'url' => 'https://temporary.example.test/',
+        ]);
+        WebsiteDomain::query()->create([
+            'website_id' => $website->id,
+            'domain' => 'customer.example',
+            'method' => 'A_RECORD',
+            'dns_verification_status' => 'connected',
+            'connection_status' => 'active',
+            'ssl_status' => 'ssl_pending',
+            'is_primary' => true,
+        ]);
+        $website->pages()->create([
+            'title' => 'Laravel home page',
+            'slug' => 'home',
+            'path' => '/',
+            'content' => 'Rendered by the Laravel public website route.',
+            'status' => 'published',
+        ]);
+
+        $this->get('http://customer.example/')
+            ->assertOk()
+            ->assertSee('<title>Laravel home page</title>', false)
+            ->assertSee('Rendered by the Laravel public website route.')
+            ->assertSee('public-website-header', false);
+    }
+
     public function test_background_domain_check_updates_ssl_for_each_connected_hostname(): void
     {
         $admin = User::factory()->create(['role_id' => 2]);

@@ -2,6 +2,12 @@
     $elementStyle = $element['safeStyle'] ?? '';
     $backgroundUrl = $element['backgroundImageUrl'] ?? null;
     $itemParagraphs = preg_split('/\n\s*\n/', trim($element['body'] ?? '')) ?: [];
+    $containerBackgroundStyle = $backgroundUrl
+        ? ';background-image:url("'.$backgroundUrl.'");background-position:center;background-size:cover'
+        : '';
+    $textBackgroundStyle = $backgroundUrl
+        ? ';background-image:linear-gradient(rgba(255,255,255,.82),rgba(255,255,255,.82)),url("'.$backgroundUrl.'");background-position:center;background-size:cover'
+        : '';
 @endphp
 
 @if (($element['type'] ?? null) === 'legacySection' && is_array($element['legacySection'] ?? null))
@@ -9,7 +15,7 @@
 @elseif (($element['type'] ?? null) === 'container')
     <div
         class="website-content-element website-content-element-container"
-        style="grid-template-columns: {{ ($element['direction'] ?? 'column') === 'row' ? 'repeat('.$element['columns'].', minmax(0, 1fr))' : 'minmax(0, 1fr)' }};{{ $elementStyle }}@if ($backgroundUrl);background-image:url(&quot;{{ $backgroundUrl }}&quot;);background-position:center;background-size:cover@endif"
+        style="grid-template-columns: {{ ($element['direction'] ?? 'column') === 'row' ? 'repeat('.$element['columns'].', minmax(0, 1fr))' : 'minmax(0, 1fr)' }};{{ $elementStyle }}{{ $containerBackgroundStyle }}"
         @if (($element['interaction'] ?? null) === 'revealOnScroll') data-section-interaction="reveal-on-scroll" @endif
     >
         @foreach ($element['children'] as $child)
@@ -23,7 +29,7 @@
 @elseif (($element['type'] ?? null) === 'text')
     <div
         class="website-content-element website-content-element-text{{ $backgroundUrl ? ' website-content-element-feature-item' : '' }}"
-        style="{{ $elementStyle }}@if ($backgroundUrl);background-image:linear-gradient(rgba(255,255,255,.82),rgba(255,255,255,.82)),url(&quot;{{ $backgroundUrl }}&quot;);background-position:center;background-size:cover@endif"
+        style="{{ $elementStyle }}{{ $textBackgroundStyle }}"
     >
         @foreach (array_filter(array_map('trim', $itemParagraphs)) as $paragraph)
             <p>{{ $paragraph }}</p>
