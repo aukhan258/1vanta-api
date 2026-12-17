@@ -270,6 +270,7 @@ class WebsiteControllerTest extends TestCase
             ->assertJsonCount(1, 'options.headers')
             ->assertJsonCount(1, 'options.footers')
             ->assertJsonCount(2, 'design.header_menu')
+            ->assertJsonCount(9, 'design.single_post_template.sections')
             ->assertJsonPath('design.header_menu.0.label', 'Home')
             ->assertJsonPath('design.header_menu.1.label', 'About us');
 
@@ -312,6 +313,7 @@ class WebsiteControllerTest extends TestCase
                 'logoPadding' => ['top' => 2, 'right' => 3, 'bottom' => 4, 'left' => 5],
                 'description' => 'A website for good things.',
                 'contactEmail' => 'hello@example.com',
+                'contactWhatsApp' => '+1 555 0101',
                 'contactPhone' => '+1 555 0100',
                 'contactAddress' => '1 Example Street',
                 'socialSection' => true,
@@ -322,6 +324,9 @@ class WebsiteControllerTest extends TestCase
             'footer_menu' => [
                 ['page_id' => $homePage->id, 'label' => 'Start here'],
                 ['page_id' => $aboutPage->id, 'label' => 'Our story'],
+            ],
+            'single_post_template' => [
+                'sections' => ['title', 'content', 'comment_form', 'back_link'],
             ],
         ])
             ->assertOk()
@@ -345,12 +350,16 @@ class WebsiteControllerTest extends TestCase
             ->assertJsonPath('design.footer.configuration.logoMargin.left', 4)
             ->assertJsonPath('design.footer.configuration.description', 'A website for good things.')
             ->assertJsonPath('design.footer.configuration.contactEmail', 'hello@example.com')
+            ->assertJsonPath('design.footer.configuration.contactWhatsApp', '+1 555 0101')
             ->assertJsonPath('design.footer.configuration.socialLinks.instagram', 'https://instagram.com/example')
             ->assertJsonPath('design.footer.configuration.showPoweredBy', false)
             ->assertJsonPath('design.footer_menu.0.label', 'Start here')
             ->assertJsonPath('design.footer_menu.0.path', '/')
             ->assertJsonPath('design.footer_menu.1.label', 'Our story')
-            ->assertJsonPath('design.footer_menu.1.path', '/about');
+            ->assertJsonPath('design.footer_menu.1.path', '/about')
+            ->assertJsonPath('design.single_post_template.sections.0', 'title')
+            ->assertJsonPath('design.single_post_template.sections.1', 'content')
+            ->assertJsonCount(4, 'design.single_post_template.sections');
 
         $this->getJson('/api/public-websites?host=example.com')
             ->assertOk()
@@ -360,6 +369,7 @@ class WebsiteControllerTest extends TestCase
             ->assertJsonPath('website.design.header_menu.0.path', '/about')
             ->assertJsonPath('website.design.footer_menu.0.label', 'Start here')
             ->assertJsonPath('website.design.footer_menu.0.path', '/')
+            ->assertJsonPath('website.design.single_post_template.sections.2', 'comment_form')
             ->assertJsonPath('layout.header.id', $header->id)
             ->assertJsonPath('layout.header.configuration.linkColor', '#334455')
             ->assertJsonPath('layout.header.configuration.logoUrl', 'https://example.com/logo.png')
@@ -488,6 +498,14 @@ class WebsiteControllerTest extends TestCase
         ])
             ->assertUnprocessable()
             ->assertInvalid(['footer_overrides.socialLinks.instagram']);
+
+        $this->patchJson("/api/websites/{$website->id}/design", [
+            'single_post_template' => [
+                'sections' => ['metadata', 'excerpt'],
+            ],
+        ])
+            ->assertUnprocessable()
+            ->assertInvalid(['single_post_template.sections']);
 
         $this->assertNull($website->fresh()->settings['design']['primary_color'] ?? null);
     }

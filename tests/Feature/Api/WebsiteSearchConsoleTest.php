@@ -44,6 +44,10 @@ class WebsiteSearchConsoleTest extends TestCase
         parse_str((string) parse_url($authorizationUrl, PHP_URL_QUERY), $query);
         $this->assertSame('client-id', $query['client_id']);
         $this->assertSame('https://www.googleapis.com/auth/webmasters.readonly', $query['scope']);
+        $this->assertSame(
+            'https://api.example.test/api/oauth/google/search-console/callback',
+            $query['redirect_uri'],
+        );
         $this->assertNotEmpty($query['state']);
 
         Http::fake([
@@ -69,6 +73,7 @@ class WebsiteSearchConsoleTest extends TestCase
 
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://oauth2.googleapis.com/token'
             && $request['code'] === 'authorization-code'
+            && $request['redirect_uri'] === 'https://api.example.test/api/oauth/google/search-console/callback'
             && $request['grant_type'] === 'authorization_code');
 
         $connection = $website->searchConsoleConnection()->firstOrFail();
@@ -97,7 +102,6 @@ class WebsiteSearchConsoleTest extends TestCase
         config([
             'services.google_search_console.client_id' => null,
             'services.google_search_console.client_secret' => null,
-            'services.google_search_console.redirect_uri' => null,
             'services.google_search_console.frontend_url' => null,
         ]);
         $admin = User::factory()->create(['role_id' => 2]);
@@ -195,9 +199,9 @@ class WebsiteSearchConsoleTest extends TestCase
     private function configureOAuth(): void
     {
         config([
+            'app.url' => 'https://api.example.test',
             'services.google_search_console.client_id' => 'client-id',
             'services.google_search_console.client_secret' => 'client-secret',
-            'services.google_search_console.redirect_uri' => 'https://api.example.test/api/oauth/google/search-console/callback',
             'services.google_search_console.frontend_url' => 'https://app.example.test',
         ]);
     }

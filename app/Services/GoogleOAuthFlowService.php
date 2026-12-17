@@ -11,17 +11,24 @@ class GoogleOAuthFlowService
 {
     private const AUTHORIZATION_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 
+    private const CALLBACK_PATH = '/api/oauth/google/search-console/callback';
+
     public function isConfigured(): bool
     {
         $clientId = config('services.google_search_console.client_id');
         $clientSecret = config('services.google_search_console.client_secret');
-        $redirectUri = config('services.google_search_console.redirect_uri');
+        $redirectUri = $this->redirectUri();
         $frontendUrl = config('services.google_search_console.frontend_url');
 
         return is_string($clientId) && trim($clientId) !== ''
             && is_string($clientSecret) && trim($clientSecret) !== ''
             && is_string($redirectUri) && filter_var($redirectUri, FILTER_VALIDATE_URL) !== false
             && is_string($frontendUrl) && filter_var($frontendUrl, FILTER_VALIDATE_URL) !== false;
+    }
+
+    public function redirectUri(): string
+    {
+        return rtrim((string) config('app.url'), '/').self::CALLBACK_PATH;
     }
 
     /**
@@ -38,7 +45,7 @@ class GoogleOAuthFlowService
 
         return self::AUTHORIZATION_ENDPOINT.'?'.http_build_query([
             'client_id' => config('services.google_search_console.client_id'),
-            'redirect_uri' => config('services.google_search_console.redirect_uri'),
+            'redirect_uri' => $this->redirectUri(),
             'response_type' => 'code',
             'scope' => implode(' ', $scopes),
             'access_type' => 'offline',

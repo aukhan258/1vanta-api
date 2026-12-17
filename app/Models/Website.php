@@ -29,6 +29,16 @@ class Website extends Model
         return $this->hasMany(WebsitePage::class);
     }
 
+    public function posts(): HasMany
+    {
+        return $this->hasMany(WebsitePost::class);
+    }
+
+    public function postTerms(): HasMany
+    {
+        return $this->hasMany(WebsitePostTerm::class);
+    }
+
     public function media(): HasMany
     {
         return $this->hasMany(WebsiteMedia::class);

@@ -7,10 +7,12 @@ use App\Models\Website;
 use App\Models\WebsiteTeamMember;
 use App\Services\WebsiteCreationService;
 use App\Services\WebsiteDesignService;
+use App\Services\WebsitePostService;
 use App\Services\WebsiteResolverService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class WebsiteController extends Controller
 {
@@ -20,6 +22,7 @@ class WebsiteController extends Controller
         private WebsiteResolverService $resolver,
         private WebsiteCreationService $creation,
         private WebsiteDesignService $design,
+        private WebsitePostService $posts,
     ) {}
 
     public function index(): JsonResponse
@@ -59,10 +62,11 @@ class WebsiteController extends Controller
         $validated = $request->validate([
             'host' => ['required', 'string', 'max:253'],
             'path' => ['nullable', 'string', 'max:255'],
+            'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
         $host = strtolower(rtrim($validated['host'], '.'));
-        $path = $validated['path'] ?? '/';
+        $path = rtrim($validated['path'] ?? '/', '/') ?: '/';
 
         $result = $this->resolver->resolveWebsite($host);
 
@@ -71,6 +75,17 @@ class WebsiteController extends Controller
         }
 
         $website = $result['website'];
+        $blog = $this->posts->resolvePublicPath($website, $path, (int) ($validated['page'] ?? 1));
+        if ($blog !== null) {
+            return response()->json([
+                'website' => $result['config'],
+                'page' => null,
+                'sections' => [],
+                'layout' => $result['layout'],
+                'blog' => $blog,
+            ]);
+        }
+
         $pageResult = $this->resolver->resolvePage($website, $path);
 
         return response()->json([
@@ -175,7 +190,7 @@ class WebsiteController extends Controller
             'header_overrides.logoPadding.*' => ['integer', 'min:0', 'max:100'],
             'footer_overrides' => [
                 'sometimes',
-                'array:backgroundColor,textColor,linkColor,logoSection,navigationSections,contactSection,socialSection,showLogo,logoUrl,logoWidth,logoHeight,logoMargin,logoPadding,description,contactEmail,contactPhone,contactAddress,socialLinks,copyrightTemplate,showPoweredBy',
+                'array:backgroundColor,textColor,linkColor,logoSection,navigationSections,contactSection,socialSection,showLogo,logoUrl,logoWidth,logoHeight,logoMargin,logoPadding,description,contactEmail,contactWhatsApp,contactPhone,contactAddress,socialLinks,copyrightTemplate,showPoweredBy',
             ],
             'footer_overrides.backgroundColor' => [
                 'nullable',
@@ -198,6 +213,7 @@ class WebsiteController extends Controller
             'footer_overrides.logoPadding.*' => ['integer', 'min:0', 'max:100'],
             'footer_overrides.description' => ['nullable', 'string', 'max:500'],
             'footer_overrides.contactEmail' => ['nullable', 'email', 'max:254'],
+            'footer_overrides.contactWhatsApp' => ['nullable', 'string', 'max:40'],
             'footer_overrides.contactPhone' => ['nullable', 'string', 'max:40'],
             'footer_overrides.contactAddress' => ['nullable', 'string', 'max:300'],
             'footer_overrides.socialLinks' => ['sometimes', 'array:facebook,instagram,linkedin,youtube,tiktok'],
@@ -230,6 +246,46 @@ class WebsiteController extends Controller
                 ),
             ],
             'footer_menu.*.label' => ['required', 'string', 'max:80'],
+            'single_post_template' => ['sometimes', 'array:sections,title_banner'],
+            'single_post_template.sections' => ['sometimes', 'array', 'min:2', 'max:9'],
+            'single_post_template.sections.*' => [
+                'required',
+                'string',
+                'distinct',
+                Rule::in([
+                    'title',
+                    'metadata',
+                    'excerpt',
+                    'categories',
+                    'content',
+                    'tags',
+                    'comments',
+                    'comment_form',
+                    'back_link',
+                ]),
+            ],
+            'single_post_template.title_banner' => [
+                'sometimes',
+                'array:background_color,text_color,vertical_padding,background_image,overlay_color,overlay_opacity',
+            ],
+            'single_post_template.title_banner.background_color' => [
+                'sometimes',
+                'string',
+                'regex:/\\A#(?:[0-9a-fA-F]{3}){1,2}\\z/',
+            ],
+            'single_post_template.title_banner.text_color' => [
+                'sometimes',
+                'string',
+                'regex:/\\A#(?:[0-9a-fA-F]{3}){1,2}\\z/',
+            ],
+            'single_post_template.title_banner.vertical_padding' => ['sometimes', 'integer', 'min:16', 'max:160'],
+            'single_post_template.title_banner.background_image' => ['sometimes', 'nullable', 'string', 'max:2048'],
+            'single_post_template.title_banner.overlay_color' => [
+                'sometimes',
+                'string',
+                'regex:/\\A#(?:[0-9a-fA-F]{3}){1,2}\\z/',
+            ],
+            'single_post_template.title_banner.overlay_opacity' => ['sometimes', 'integer', 'between:0,100'],
             'primary_color' => [
                 'sometimes',
                 'nullable',
@@ -237,6 +293,15 @@ class WebsiteController extends Controller
                 'regex:/\\A#(?:[0-9a-fA-F]{3}){1,2}\\z/',
             ],
         ]);
+
+        if (isset($attributes['single_post_template']['sections'])) {
+            $sections = $attributes['single_post_template']['sections'];
+            if (! in_array('title', $sections, true) || ! in_array('content', $sections, true)) {
+                throw ValidationException::withMessages([
+                    'single_post_template.sections' => 'The post title and content sections must remain enabled.',
+                ]);
+            }
+        }
 
         $website = $this->design->update($website, $attributes);
         $this->resolver->clearCacheForWebsite($website);
@@ -262,7 +327,61 @@ class WebsiteController extends Controller
             'language' => ['sometimes', 'nullable', 'string', 'max:10'],
             'timezone' => ['sometimes', 'nullable', 'string', 'max:80'],
             'settings' => ['sometimes', 'nullable', 'array'],
-            'settings.design' => ['sometimes', 'array:theme_preset_id,header_template_id,footer_template_id,primary_color,color_overrides,header_menu,header_overrides,footer_menu,footer_overrides'],
+            'settings.design' => ['sometimes', 'array:theme_preset_id,header_template_id,footer_template_id,primary_color,color_overrides,header_menu,header_overrides,footer_menu,footer_overrides,single_post_template'],
+            'settings.design.single_post_template' => ['sometimes', 'array:sections,title_banner'],
+            'settings.design.single_post_template.sections' => ['sometimes', 'array', 'min:2', 'max:9'],
+            'settings.design.single_post_template.sections.*' => [
+                'required',
+                'string',
+                'distinct',
+                Rule::in([
+                    'title',
+                    'metadata',
+                    'excerpt',
+                    'categories',
+                    'content',
+                    'tags',
+                    'comments',
+                    'comment_form',
+                    'back_link',
+                ]),
+            ],
+            'settings.design.single_post_template.title_banner' => [
+                'sometimes',
+                'array:background_color,text_color,vertical_padding,background_image,overlay_color,overlay_opacity',
+            ],
+            'settings.design.single_post_template.title_banner.background_color' => [
+                'sometimes',
+                'string',
+                'regex:/\\A#(?:[0-9a-fA-F]{3}){1,2}\\z/',
+            ],
+            'settings.design.single_post_template.title_banner.text_color' => [
+                'sometimes',
+                'string',
+                'regex:/\\A#(?:[0-9a-fA-F]{3}){1,2}\\z/',
+            ],
+            'settings.design.single_post_template.title_banner.vertical_padding' => [
+                'sometimes',
+                'integer',
+                'min:16',
+                'max:160',
+            ],
+            'settings.design.single_post_template.title_banner.background_image' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'max:2048',
+            ],
+            'settings.design.single_post_template.title_banner.overlay_color' => [
+                'sometimes',
+                'string',
+                'regex:/\\A#(?:[0-9a-fA-F]{3}){1,2}\\z/',
+            ],
+            'settings.design.single_post_template.title_banner.overlay_opacity' => [
+                'sometimes',
+                'integer',
+                'between:0,100',
+            ],
             'settings.design.theme_preset_id' => ['sometimes', 'nullable', 'integer', 'exists:theme_presets,id,is_active,1'],
             'settings.design.header_template_id' => ['sometimes', 'nullable', 'integer', 'exists:header_templates,id,is_active,1'],
             'settings.design.footer_template_id' => ['sometimes', 'nullable', 'integer', 'exists:footer_templates,id,is_active,1'],
@@ -304,7 +423,7 @@ class WebsiteController extends Controller
             'settings.design.header_overrides.logoPadding.*' => ['integer', 'min:0', 'max:100'],
             'settings.design.footer_overrides' => [
                 'sometimes',
-                'array:backgroundColor,textColor,linkColor,logoSection,navigationSections,contactSection,socialSection,showLogo,logoUrl,logoWidth,logoHeight,logoMargin,logoPadding,description,contactEmail,contactPhone,contactAddress,socialLinks,copyrightTemplate,showPoweredBy',
+                'array:backgroundColor,textColor,linkColor,logoSection,navigationSections,contactSection,socialSection,showLogo,logoUrl,logoWidth,logoHeight,logoMargin,logoPadding,description,contactEmail,contactWhatsApp,contactPhone,contactAddress,socialLinks,copyrightTemplate,showPoweredBy',
             ],
             'settings.design.footer_overrides.backgroundColor' => [
                 'nullable',
@@ -327,6 +446,7 @@ class WebsiteController extends Controller
             'settings.design.footer_overrides.logoPadding.*' => ['integer', 'min:0', 'max:100'],
             'settings.design.footer_overrides.description' => ['nullable', 'string', 'max:500'],
             'settings.design.footer_overrides.contactEmail' => ['nullable', 'email', 'max:254'],
+            'settings.design.footer_overrides.contactWhatsApp' => ['nullable', 'string', 'max:40'],
             'settings.design.footer_overrides.contactPhone' => ['nullable', 'string', 'max:40'],
             'settings.design.footer_overrides.contactAddress' => ['nullable', 'string', 'max:300'],
             'settings.design.footer_overrides.socialLinks' => ['sometimes', 'array:facebook,instagram,linkedin,youtube,tiktok'],

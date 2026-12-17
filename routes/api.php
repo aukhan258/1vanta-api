@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\WebsiteDomainController;
 use App\Http\Controllers\Api\WebsiteDomainsController;
 use App\Http\Controllers\Api\WebsiteMediaController;
 use App\Http\Controllers\Api\WebsitePageController;
+use App\Http\Controllers\Api\WebsitePostController;
 use App\Http\Controllers\Api\WebsiteSearchConsoleController;
 use App\Http\Controllers\Api\WebsiteSeoController;
 use App\Http\Controllers\Api\WebsiteTeamMemberController;
@@ -21,6 +22,8 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanc
 Route::get('/users', [AuthController::class, 'users'])->middleware('auth:sanctum');
 Route::post('/register', [AuthController::class, 'storeUser']);
 Route::get('/public-websites', [WebsiteController::class, 'resolve']);
+Route::post('/public-websites/blog/{slug}/comments', [WebsitePostController::class, 'storePublicComment'])
+    ->middleware('throttle:5,1');
 Route::get('/public-websites/sitemap', [WebsiteContentToolsController::class, 'publicSitemap']);
 Route::get('/public-websites/llms.txt', [WebsiteContentToolsController::class, 'publicLlmsTxt']);
 Route::get('/oauth/google/search-console/callback', [WebsiteSearchConsoleController::class, 'callback']);
@@ -28,6 +31,22 @@ Route::get('/websites', [WebsiteController::class, 'index'])->middleware('auth:s
 Route::post('/websites', [WebsiteController::class, 'store'])->middleware('auth:sanctum');
 
 Route::middleware(['auth:sanctum'])->group(function () {
+    Route::get('/websites/{website}/posts/comments', [WebsitePostController::class, 'comments']);
+    Route::patch('/websites/{website}/posts/comments/{comment}', [WebsitePostController::class, 'moderateComment']);
+    Route::delete('/websites/{website}/posts/comments/{comment}', [WebsitePostController::class, 'destroyComment']);
+    Route::post('/websites/{website}/posts/generate', [WebsitePostController::class, 'generateDraft'])
+        ->middleware('throttle:10,1');
+    Route::post('/websites/{website}/posts/generate-excerpt', [WebsitePostController::class, 'generateExcerpt'])
+        ->middleware('throttle:20,1');
+    Route::post('/websites/{website}/posts/generate-field', [WebsitePostController::class, 'generateSeoField'])
+        ->middleware('throttle:20,1');
+    Route::get('/websites/{website}/posts', [WebsitePostController::class, 'index']);
+    Route::post('/websites/{website}/posts', [WebsitePostController::class, 'store']);
+    Route::get('/websites/{website}/posts/{post}/revisions', [WebsitePostController::class, 'revisions']);
+    Route::post('/websites/{website}/posts/{post}/revisions/{revision}/restore', [WebsitePostController::class, 'restoreRevision']);
+    Route::get('/websites/{website}/posts/{post}', [WebsitePostController::class, 'show']);
+    Route::put('/websites/{website}/posts/{post}', [WebsitePostController::class, 'update']);
+    Route::delete('/websites/{website}/posts/{post}', [WebsitePostController::class, 'destroy']);
     Route::get('/websites/{website}/search-console', [WebsiteSearchConsoleController::class, 'status']);
     Route::post('/websites/{website}/search-console/connect', [WebsiteSearchConsoleController::class, 'connect']);
     Route::get('/websites/{website}/search-console/sites', [WebsiteSearchConsoleController::class, 'sites']);

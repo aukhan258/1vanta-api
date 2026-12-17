@@ -316,8 +316,73 @@ class WebsiteDomainsTest extends TestCase
         $this->get('http://customer.example/')
             ->assertOk()
             ->assertSee('<title>Laravel home page</title>', false)
+            ->assertSee('<h1>Laravel home page</h1>', false)
             ->assertSee('Rendered by the Laravel public website route.')
             ->assertSee('public-website-header', false);
+    }
+
+    public function test_version_three_builder_content_is_rendered_as_html_on_laravel_web_route(): void
+    {
+        $website = Website::query()->create([
+            'name' => 'Builder website',
+            'url' => 'https://temporary.example.test/',
+        ]);
+        WebsiteDomain::query()->create([
+            'website_id' => $website->id,
+            'domain' => 'builder.example',
+            'method' => 'A_RECORD',
+            'dns_verification_status' => 'connected',
+            'connection_status' => 'active',
+            'ssl_status' => 'ssl_pending',
+            'is_primary' => true,
+        ]);
+        $website->pages()->create([
+            'title' => 'Builder page',
+            'slug' => 'home',
+            'path' => '/',
+            'content' => json_encode([
+                'version' => 3,
+                'showPageTitle' => false,
+                'elements' => [[
+                    'id' => 'root-container',
+                    'type' => 'container',
+                    'customClass' => 'website-page-hero',
+                    'customCss' => 'background-color:#6a0606',
+                    'children' => [[
+                        'id' => 'hero-heading',
+                        'type' => 'htmlElement',
+                        'tag' => 'h1',
+                        'body' => 'Rendered builder heading',
+                        'customCss' => 'color:#123456;font-size:clamp(24px, 5vw, 48px);font-family:Verdana, sans-serif',
+                        'mobileCss' => 'font-size:24px',
+                        'hoverCss' => 'opacity:0.9',
+                    ], [
+                        'id' => 'hero-copy',
+                        'type' => 'text',
+                        'body' => "First paragraph.\n\nSecond paragraph.",
+                        'tabletCss' => 'width:80%;position:fixed',
+                    ]],
+                ]],
+            ], JSON_THROW_ON_ERROR),
+            'status' => 'published',
+        ]);
+
+        $this->get('http://builder.example/')
+            ->assertOk()
+            ->assertSee('public-website-card-builder', false)
+            ->assertSee('<h1', false)
+            ->assertDontSee('<h1>Builder page</h1>', false)
+            ->assertSee('Rendered builder heading')
+            ->assertSee('First paragraph.')
+            ->assertSee('Second paragraph.')
+            ->assertSee('is-main-section website-page-hero', false)
+            ->assertSee('gap:16px', false)
+            ->assertSee('.website-public-builder-0-0:hover{opacity:0.9}', false)
+            ->assertSee('@media (max-width: 900px) {.website-public-builder-0-1{width:80%!important}}', false)
+            ->assertSee('@media (max-width: 600px) {.website-public-builder-0-0{font-size:24px!important}}', false)
+            ->assertDontSee('position:fixed', false)
+            ->assertSee('font-size:clamp(24px, 5vw, 48px)')
+            ->assertDontSee('&quot;version&quot;', false);
     }
 
     public function test_background_domain_check_updates_ssl_for_each_connected_hostname(): void

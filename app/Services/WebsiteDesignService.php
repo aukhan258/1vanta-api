@@ -12,6 +12,27 @@ use Illuminate\Database\Eloquent\Model;
 
 class WebsiteDesignService
 {
+    private const DEFAULT_SINGLE_POST_SECTIONS = [
+        'title',
+        'metadata',
+        'excerpt',
+        'categories',
+        'content',
+        'tags',
+        'comments',
+        'comment_form',
+        'back_link',
+    ];
+
+    private const DEFAULT_SINGLE_POST_TITLE_BANNER = [
+        'background_color' => '#17212b',
+        'text_color' => '#ffffff',
+        'vertical_padding' => 64,
+        'background_image' => null,
+        'overlay_color' => '#000000',
+        'overlay_opacity' => 45,
+    ];
+
     private const COLOR_KEYS = [
         'primaryColor',
         'secondaryColor',
@@ -80,6 +101,10 @@ class WebsiteDesignService
      *     footer_overrides: array,
      *     header_menu: array,
      *     footer_menu: array,
+     *     single_post_template: array{
+     *         sections: array<int, string>,
+     *         title_banner: array{background_color: string, text_color: string, vertical_padding: int, background_image: string|null, overlay_color: string, overlay_opacity: int}
+     *     },
      *     theme: array|null,
      *     header: array|null,
      *     footer: array|null
@@ -89,6 +114,7 @@ class WebsiteDesignService
     {
         $settings = $website->settings ?? [];
         $savedDesign = is_array($settings['design'] ?? null) ? $settings['design'] : [];
+        $singlePostTemplate = $this->singlePostTemplate($savedDesign['single_post_template'] ?? null);
 
         $theme = $this->resolveTemplate(ThemePreset::class, $savedDesign['theme_preset_id'] ?? null);
         $header = $this->resolveTemplate(HeaderTemplate::class, $savedDesign['header_template_id'] ?? null);
@@ -145,6 +171,7 @@ class WebsiteDesignService
             'logoPadding',
             'description',
             'contactEmail',
+            'contactWhatsApp',
             'contactPhone',
             'contactAddress',
             'socialLinks',
@@ -229,6 +256,7 @@ class WebsiteDesignService
             'footer_overrides' => $footerOverrides,
             'header_menu' => $headerMenu,
             'footer_menu' => $footerMenu,
+            'single_post_template' => $singlePostTemplate,
             'theme' => $theme
                 ? [...$theme->only(['id', 'name', 'description', 'is_default']), 'configuration' => $themeConfiguration]
                 : null,
@@ -266,6 +294,23 @@ class WebsiteDesignService
             unset($attributes['color_overrides']);
         }
 
+        if (array_key_exists('single_post_template', $attributes)) {
+            $savedTemplate = is_array($design['single_post_template'] ?? null)
+                ? $design['single_post_template']
+                : [];
+            $incomingTemplate = $attributes['single_post_template'];
+            $attributes['single_post_template'] = array_replace($savedTemplate, $incomingTemplate);
+            if (is_array($incomingTemplate['title_banner'] ?? null)) {
+                $savedBanner = is_array($savedTemplate['title_banner'] ?? null)
+                    ? $savedTemplate['title_banner']
+                    : [];
+                $attributes['single_post_template']['title_banner'] = array_replace(
+                    $savedBanner,
+                    $incomingTemplate['title_banner'],
+                );
+            }
+        }
+
         $settings['design'] = array_replace($design, $attributes);
 
         $website->update(['settings' => $settings]);
@@ -284,6 +329,78 @@ class WebsiteDesignService
             'header' => $design['header'],
             'footer' => $design['footer'],
         ];
+    }
+
+    /**
+     * @return array{
+     *     sections: array<int, string>,
+     *     title_banner: array{background_color: string, text_color: string, vertical_padding: int, background_image: string|null, overlay_color: string, overlay_opacity: int}
+     * }
+     */
+    private function singlePostTemplate(mixed $value): array
+    {
+        $sections = is_array($value) && is_array($value['sections'] ?? null)
+            ? $value['sections']
+            : self::DEFAULT_SINGLE_POST_SECTIONS;
+        $sections = array_values(array_unique(array_filter(
+            $sections,
+            static fn (mixed $section): bool => is_string($section)
+                && in_array($section, self::DEFAULT_SINGLE_POST_SECTIONS, true),
+        )));
+
+        if (! in_array('title', $sections, true)) {
+            array_unshift($sections, 'title');
+        }
+        if (! in_array('content', $sections, true)) {
+            $sections[] = 'content';
+        }
+
+        $titleBanner = is_array($value) && is_array($value['title_banner'] ?? null)
+            ? $value['title_banner']
+            : [];
+        $backgroundColor = $titleBanner['background_color'] ?? null;
+        $textColor = $titleBanner['text_color'] ?? null;
+        $verticalPadding = $titleBanner['vertical_padding'] ?? null;
+        $backgroundImage = $titleBanner['background_image'] ?? null;
+        $overlayColor = $titleBanner['overlay_color'] ?? null;
+        $overlayOpacity = $titleBanner['overlay_opacity'] ?? null;
+
+        return [
+            'sections' => $sections,
+            'title_banner' => [
+                'background_color' => is_string($backgroundColor)
+                    && preg_match('/\A#(?:[\da-f]{3}|[\da-f]{6})\z/i', $backgroundColor)
+                    ? $backgroundColor
+                    : self::DEFAULT_SINGLE_POST_TITLE_BANNER['background_color'],
+                'text_color' => is_string($textColor)
+                    && preg_match('/\A#(?:[\da-f]{3}|[\da-f]{6})\z/i', $textColor)
+                    ? $textColor
+                    : self::DEFAULT_SINGLE_POST_TITLE_BANNER['text_color'],
+                'vertical_padding' => is_numeric($verticalPadding)
+                    ? (int) max(16, min(160, (float) $verticalPadding))
+                    : self::DEFAULT_SINGLE_POST_TITLE_BANNER['vertical_padding'],
+                'background_image' => $this->safeMediaImageUrl($backgroundImage)
+                    ? $backgroundImage
+                    : null,
+                'overlay_color' => is_string($overlayColor)
+                    && preg_match('/\A#(?:[\da-f]{3}|[\da-f]{6})\z/i', $overlayColor)
+                    ? $overlayColor
+                    : self::DEFAULT_SINGLE_POST_TITLE_BANNER['overlay_color'],
+                'overlay_opacity' => is_numeric($overlayOpacity)
+                    ? (int) max(0, min(100, (float) $overlayOpacity))
+                    : self::DEFAULT_SINGLE_POST_TITLE_BANNER['overlay_opacity'],
+            ],
+        ];
+    }
+
+    private function safeMediaImageUrl(mixed $value): bool
+    {
+        return is_string($value)
+            && (filter_var($value, FILTER_VALIDATE_URL) !== false
+                && in_array(parse_url($value, PHP_URL_SCHEME), ['http', 'https'], true)
+                || str_starts_with($value, '/')
+                    && ! str_starts_with($value, '//')
+                    && ! preg_match('/[\r\n]/', $value));
     }
 
     /**

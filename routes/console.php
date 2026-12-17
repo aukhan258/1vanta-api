@@ -46,3 +46,7 @@ Schedule::call(function (): void {
         ->pluck('id')
         ->each(static fn (int $websiteId) => VerifyWebsiteDomains::dispatch($websiteId));
 })->name('verify-website-domain-records')->everyMinute()->withoutOverlapping();
+
+Schedule::command('posts:publish-scheduled')
+    ->everyMinute()
+    ->withoutOverlapping();

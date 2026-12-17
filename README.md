@@ -23,11 +23,11 @@ Laravel is accessible, powerful, and provides tools required for large, robust a
 
 ## Website SEO, DNS, and Analytics Tools
 
-Run `php artisan migrate` after deploying to add the website integration settings.
+Run `php artisan migrate` after deploying to add website integration settings, SEO fields, and website blog post, taxonomy, comment, and revision tables. If your deployment caches routes, run `php artisan route:cache` after deploying so the post endpoints are registered.
 
 ### Google Search Console and Analytics
 
-Create a Google OAuth web application, enable the Google Search Console API, Google Analytics Admin API, and Google Analytics Data API, and register `APP_URL/api/oauth/google/search-console/callback` as an authorized redirect URI. Configure `GOOGLE_SEARCH_CONSOLE_CLIENT_ID`, `GOOGLE_SEARCH_CONSOLE_CLIENT_SECRET`, `GOOGLE_SEARCH_CONSOLE_REDIRECT_URI`, and `FRONTEND_URL`. The callback URI must exactly match the Google Cloud client and use HTTPS in production.
+Create a Google OAuth web application, enable the Google Search Console API, Google Analytics Admin API, and Google Analytics Data API, and register `{APP_URL}/api/oauth/google/search-console/callback` as an authorized redirect URI. Configure `APP_URL` to the Laravel API's public base URL, plus `GOOGLE_SEARCH_CONSOLE_CLIENT_ID`, `GOOGLE_SEARCH_CONSOLE_CLIENT_SECRET`, and `FRONTEND_URL`. Laravel derives the same callback URI from `APP_URL` for both authorization and token exchange, so do not configure a separate redirect URI. The callback URI must exactly match the Google Cloud client and use HTTPS in production. Run `php artisan config:clear` after changing `APP_URL`.
 
 Website admins connect their Google account from that website’s Search Console or Analytics page, then select the matching Search Console property or GA4 web property. Google OAuth consent and test-user settings must allow the account being connected. The app requests read-only scopes.
 
@@ -51,7 +51,7 @@ After adding a validated domain, Laravel queues activation and TLS checks. Keep 
 php artisan queue:work --tries=3 --timeout=30
 ```
 
-Run Laravel's scheduler once per minute. On Linux, add this cron entry (replace the path with the Laravel project directory):
+Run Laravel's scheduler once per minute. It also publishes scheduled blog posts at their website-local publish time. On Linux, add this cron entry (replace the path with the Laravel project directory):
 
 ```cron
 * * * * * cd /path/to/1vanta-api && php artisan schedule:run >> /dev/null 2>&1
@@ -61,7 +61,7 @@ On Windows, use Task Scheduler to run `php artisan schedule:run` from the Larave
 
 ### Sitemap and llms.txt
 
-`/sitemap.xml` and `/llms.txt` are served by Laravel and generated dynamically for the incoming website host from its published pages. These files update automatically when published page data changes. Configure the web server or reverse proxy to send these paths to Laravel while preserving the original `Host` header.
+`/sitemap.xml` and `/llms.txt` are served by Laravel and generated dynamically for the incoming website host from its published pages and blog posts. Laravel also renders the customer-facing blog index at `/blog` and published articles at `/blog/{slug}`, including approved comments and a moderated comment form. These files update automatically when published content changes. Configure the web server or reverse proxy to send customer website requests to Laravel while preserving the original `Host` header.
 
 ### Google Gemini page generation and SEO checks
 

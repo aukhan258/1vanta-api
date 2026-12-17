@@ -1,3 +1,6 @@
+@if (($element['builderVersion'] ?? null) === 3)
+    @include('websites.partials.builder-element', ['element' => $element, 'isMainSection' => $isMainSection ?? false])
+@else
 @php
     $elementStyle = $element['safeStyle'] ?? '';
     $backgroundUrl = $element['backgroundImageUrl'] ?? null;
@@ -69,4 +72,5 @@
             </ul>
         @endif
     </div>
+@endif
 @endif

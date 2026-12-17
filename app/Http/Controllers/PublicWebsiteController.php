@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\WebsitePostService;
 use App\Services\WebsitePublicPageRenderer;
 use App\Services\WebsiteResolverService;
 use Illuminate\Http\Request;
@@ -12,6 +13,7 @@ class PublicWebsiteController extends Controller
     public function __construct(
         private WebsiteResolverService $resolver,
         private WebsitePublicPageRenderer $renderer,
+        private WebsitePostService $posts,
     ) {}
 
     public function __invoke(Request $request, string $path = ''): Response
@@ -34,7 +36,11 @@ class PublicWebsiteController extends Controller
         }
 
         $pagePath = $path === '' ? '/' : '/'.trim($path, '/');
-        $page = $this->resolver->resolvePage($website, $pagePath)['page'];
+        $blog = $this->posts->resolvePublicPath($website, $pagePath, max(1, (int) $request->query('page', 1)));
+        if ($blog !== null && ($blog['mode'] ?? null) === 'post' && ! is_array($blog['post'] ?? null)) {
+            abort(404);
+        }
+        $page = $blog === null ? $this->resolver->resolvePage($website, $pagePath)['page'] : null;
         $design = $resolved['config']['design'];
         $theme = $design['theme']['configuration'] ?? [];
         $header = $design['header']['configuration'] ?? [];
@@ -89,11 +95,17 @@ class PublicWebsiteController extends Controller
             $copyright = preg_replace('/\s*\|\s*Powered by 1Vanta/i', '', $copyright) ?? $copyright;
         }
 
+        $elements = $this->renderer->elements($page?->content);
+
         return response()
             ->view('websites.public', [
                 'website' => $website,
                 'page' => $page,
-                'elements' => $this->renderer->elements($page?->content),
+                'blog' => $blog,
+                'publicRenderer' => $this->renderer,
+                'elements' => $elements,
+                'responsiveStyles' => $this->renderer->responsiveStyles($elements),
+                'showPageTitle' => $this->renderer->shouldShowPageTitle($page?->content),
                 'design' => $design,
                 'theme' => $theme,
                 'header' => $header,

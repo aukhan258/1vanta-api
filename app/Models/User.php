@@ -38,6 +38,11 @@ class User extends Authenticatable
         return $this->hasMany(WebsiteTeamMember::class);
     }
 
+    public function authoredWebsitePosts(): HasMany
+    {
+        return $this->hasMany(WebsitePost::class, 'author_id');
+    }
+
     /**
      * Get the attributes that should be cast.
      *

@@ -99,7 +99,7 @@ class WebsiteSearchConsoleController extends Controller
                     'code' => $code,
                     'client_id' => config('services.google_search_console.client_id'),
                     'client_secret' => config('services.google_search_console.client_secret'),
-                    'redirect_uri' => config('services.google_search_console.redirect_uri'),
+                    'redirect_uri' => $this->oauth->redirectUri(),
                     'grant_type' => 'authorization_code',
                 ]);
         } catch (ConnectionException) {

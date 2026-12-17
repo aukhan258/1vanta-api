@@ -17,12 +17,12 @@ class WebsiteAnalyticsTest extends TestCase
 
         config([
             'app.key' => 'base64:'.base64_encode(str_repeat('b', 32)),
+            'app.url' => 'https://api.example.test',
             'database.default' => 'sqlite',
             'database.connections.sqlite.driver' => 'sqlite',
             'database.connections.sqlite.database' => ':memory:',
             'services.google_search_console.client_id' => 'client-id',
             'services.google_search_console.client_secret' => 'client-secret',
-            'services.google_search_console.redirect_uri' => 'https://api.example.test/api/oauth/google/search-console/callback',
             'services.google_search_console.frontend_url' => 'https://app.example.test',
         ]);
         DB::purge('sqlite');
@@ -45,6 +45,10 @@ class WebsiteAnalyticsTest extends TestCase
             ->assertOk();
         parse_str((string) parse_url($connect->json('authorization_url'), PHP_URL_QUERY), $oauthQuery);
         $this->assertSame('https://www.googleapis.com/auth/analytics.readonly', $oauthQuery['scope']);
+        $this->assertSame(
+            'https://api.example.test/api/oauth/google/search-console/callback',
+            $oauthQuery['redirect_uri'],
+        );
 
         $website->searchConsoleConnection()->create([
             'user_id' => $admin->id,

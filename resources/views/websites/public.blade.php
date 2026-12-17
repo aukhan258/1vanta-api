@@ -1,16 +1,22 @@
 <!doctype html>
 <html lang="{{ $website->language ?: 'en' }}">
 <head>
+    @php($blogPost = is_array($blog['post'] ?? null) ? $blog['post'] : null)
+    @php($documentTitle = ($blogPost['seo_title'] ?? null) ?: ($blogPost['title'] ?? null) ?: ($blog && $blog['mode'] === 'listing' ? 'Blog | '.$website->name : ($page?->seo_title ?: $page?->title ?: $website->name)))
+    @php($documentDescription = ($blogPost['meta_description'] ?? null) ?: ($blogPost['excerpt'] ?? null) ?: ($page?->meta_description ?: $website->description))
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $page?->seo_title ?: ($page?->title ?: $website->name) }}</title>
-    @if ($page?->meta_description ?: $website->description)
-        <meta name="description" content="{{ $page?->meta_description ?: $website->description }}">
+    <title>{{ $documentTitle }}</title>
+    @if ($documentDescription)
+        <meta name="description" content="{{ $documentDescription }}">
     @endif
     @if ($faviconUrl)
         <link rel="icon" href="{{ $faviconUrl }}">
     @endif
     <link rel="stylesheet" href="{{ asset('css/website-public.css') }}">
+    @if ($responsiveStyles !== '')
+        <style>{!! $responsiveStyles !!}</style>
+    @endif
 </head>
 <body>
 <main class="public-website-entry" style="{{ $publicStyle }}">
@@ -48,15 +54,28 @@
         @endif
     </header>
 
-    <article class="public-website-card">
-        <h1>{{ $page?->title ?? $website->name }}</h1>
-        @if ($page)
-            <div class="website-page-sections">
+    @php($isBuilderPage = $page && (($elements[0]['builderVersion'] ?? null) === 3))
+    @php($isBlogPost = $blog && (($blog['mode'] ?? null) === 'post'))
+    <article class="public-website-card{{ $isBuilderPage ? ' public-website-card-builder' : '' }}{{ $isBlogPost ? ' public-website-card-post' : '' }}">
+        @if ($blog)
+            @if ($blog['mode'] === 'listing')
+                <h1>Blog</h1>
+                @if ($website->description)
+                    <p>{{ $website->description }}</p>
+                @endif
+            @endif
+            @include('websites.partials.blog', ['blog' => $blog, 'publicRenderer' => $publicRenderer])
+        @elseif ($page)
+            @if ($showPageTitle)
+                <h1>{{ $page->title }}</h1>
+            @endif
+            <div class="website-page-sections{{ $isBuilderPage ? ' website-page-builder-content' : '' }}">
                 @foreach ($elements as $element)
-                    @include('websites.partials.element', ['element' => $element])
+                    @include('websites.partials.element', ['element' => $element, 'isMainSection' => $isBuilderPage])
                 @endforeach
             </div>
         @else
+            <h1>{{ $website->name }}</h1>
             <p class="public-website-message">This page is not available or has not been published.</p>
         @endif
     </article>
@@ -137,6 +156,48 @@
             }
         }, { threshold: 0.1 });
         observer.observe(element);
+    });
+
+    document.querySelectorAll('[data-blog-comment-form]').forEach((form) => {
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const submit = form.querySelector('button[type="submit"]');
+            const error = form.querySelector('[data-comment-error]');
+            const success = form.querySelector('[data-comment-success]');
+            error.hidden = true;
+            success.hidden = true;
+            submit.disabled = true;
+
+            try {
+                const values = new FormData(form);
+                const response = await fetch(form.dataset.endpoint, {
+                    method: 'POST',
+                    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: form.dataset.host,
+                        author_name: values.get('author_name'),
+                        author_email: values.get('author_email'),
+                        body: values.get('body'),
+                    }),
+                });
+                const result = await response.json();
+                if (!response.ok) {
+                    const validationError = result.errors ? Object.values(result.errors).flat()[0] : null;
+                    throw new Error(validationError || result.message || 'Your comment could not be submitted.');
+                }
+
+                form.reset();
+                success.textContent = 'Thanks. Your comment was submitted and is awaiting approval.';
+                success.hidden = false;
+            } catch (exception) {
+                error.textContent = exception instanceof Error
+                    ? exception.message
+                    : 'Your comment could not be submitted. Please try again.';
+                error.hidden = false;
+            } finally {
+                submit.disabled = false;
+            }
+        });
     });
 </script>
 </body>

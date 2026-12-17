@@ -5,11 +5,14 @@ namespace App\Services;
 use App\Exceptions\WebsiteAiGenerationException;
 use App\Exceptions\WebsiteAiUnavailableException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use JsonException;
 
 class GeminiInteractionsClient
 {
+    private const MAX_ATTEMPTS = 3;
+
     /**
      * @param  array<string, mixed>  $schema
      * @return array<string, mixed>
@@ -27,21 +30,17 @@ class GeminiInteractionsClient
         }
 
         try {
-            $response = Http::connectTimeout(5)
-                ->timeout(max(10, (int) config('seo.gemini.timeout', 120)))
-                ->withOptions(['allow_redirects' => false])
-                ->withHeaders(['x-goog-api-key' => $apiKey])
-                ->post('https://generativelanguage.googleapis.com/v1beta/interactions', [
-                    'model' => config('seo.gemini.model', 'gemini-4-hydrogen'),
-                    'input' => $userPrompt,
-                    'system_instruction' => $systemPrompt,
-                    'response_format' => [
-                        'type' => 'text',
-                        'mime_type' => 'application/json',
-                        'schema' => $schema,
-                    ],
-                    'store' => false,
-                ]);
+            $response = $this->sendWithOverloadRetry($apiKey, [
+                'model' => config('seo.gemini.model', 'gemini-4-hydrogen'),
+                'input' => $userPrompt,
+                'system_instruction' => $systemPrompt,
+                'response_format' => [
+                    'type' => 'text',
+                    'mime_type' => 'application/json',
+                    'schema' => $schema,
+                ],
+                'store' => false,
+            ]);
         } catch (ConnectionException $exception) {
             throw new WebsiteAiUnavailableException(
                 'Google Gemini could not be reached. Check the Laravel server connection and timeout settings.',
@@ -96,6 +95,34 @@ class GeminiInteractionsClient
         }
 
         return $decoded;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function sendWithOverloadRetry(string $apiKey, array $payload): Response
+    {
+        for ($attempt = 1; $attempt <= self::MAX_ATTEMPTS; $attempt++) {
+            $response = Http::connectTimeout(5)
+                ->timeout(max(10, (int) config('seo.gemini.timeout', 120)))
+                ->withOptions(['allow_redirects' => false])
+                ->withHeaders(['x-goog-api-key' => $apiKey])
+                ->post('https://generativelanguage.googleapis.com/v1beta/interactions', $payload);
+
+            if (! in_array($response->status(), [429, 503], true) || $attempt === self::MAX_ATTEMPTS) {
+                return $response;
+            }
+
+            $retryAfter = $response->header('Retry-After');
+            $delaySeconds = is_string($retryAfter) && ctype_digit($retryAfter)
+                ? min(5, (int) $retryAfter)
+                : min(4, 2 ** ($attempt - 1));
+            if ($delaySeconds > 0) {
+                sleep($delaySeconds);
+            }
+        }
+
+        throw new \LogicException('The Gemini retry loop ended without a response.');
     }
 
     private function outputText(mixed $steps): string
