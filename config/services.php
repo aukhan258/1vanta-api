@@ -48,6 +48,7 @@ return [
     'website' => [
         'server_ip' => env('WEBSITE_SERVER_IP'),
         'public_host' => env('WEBSITE_PUBLIC_HOST'),
+        'preview_host' => env('WEBSITE_PREVIEW_HOST', 'app.globalstudygrants.com'),
     ],
 
 ];

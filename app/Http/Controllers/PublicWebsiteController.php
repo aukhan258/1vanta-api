@@ -21,6 +21,8 @@ class PublicWebsiteController extends Controller
     {
         $requestedPath = trim($path, '/');
         $previewBasePath = '';
+        $host = strtolower(rtrim($request->getHost(), '.'));
+
         if (preg_match('/\Apreview\/(\d+)(?:\/(.*))?\z/', $requestedPath, $matches) === 1) {
             $website = Website::query()->find((int) $matches[1]);
             $resolved = $this->resolver->resolveWebsiteRecord($website);
@@ -32,7 +34,6 @@ class PublicWebsiteController extends Controller
             $pagePath = ! empty($matches[2]) ? '/'.trim($matches[2], '/') : '/';
             $previewBasePath = '/preview/'.$website->id;
         } else {
-            $host = strtolower(rtrim($request->getHost(), '.'));
             if (preg_match('/\A[a-zA-Z0-9.-]+\z/', $host) !== 1) {
                 abort(404);
             }

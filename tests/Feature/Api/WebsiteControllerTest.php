@@ -66,6 +66,34 @@ class WebsiteControllerTest extends TestCase
             ->assertSee('href="/preview/'.$website->id.'/"', false);
     }
 
+    public function test_website_is_served_from_its_temporary_preview_hostname(): void
+    {
+        config(['services.website.preview_host' => 'app.globalstudygrants.com']);
+        $website = Website::query()->create([
+            'name' => 'Preview site',
+            'url' => 'http://preview-site-1.app.globalstudygrants.com',
+            'status' => 'active',
+        ]);
+        $website->pages()->create([
+            'title' => 'About Us',
+            'slug' => 'about',
+            'path' => '/about',
+            'content' => 'About this preview site.',
+            'status' => 'published',
+            'sort_order' => 1,
+        ]);
+
+        $this->get('http://preview-site-'.$website->id.'.app.globalstudygrants.com/about')
+            ->assertOk()
+            ->assertSee('About Us')
+            ->assertSee('href="/about"', false);
+
+        $this->getJson('/api/public-websites?host=preview-site-'.$website->id.'.app.globalstudygrants.com&path=%2Fabout')
+            ->assertOk()
+            ->assertJsonPath('website.name', 'Preview site')
+            ->assertJsonPath('page.title', 'About Us');
+    }
+
     public function test_custom_domain_resolves_for_both_root_and_www_hosts(): void
     {
         Website::query()->create([
@@ -181,6 +209,44 @@ class WebsiteControllerTest extends TestCase
             'name' => 'Example site',
             'url' => 'https://example.com/',
         ]);
+    }
+
+    public function test_local_temporary_websites_use_the_laravel_preview_route(): void
+    {
+        config(['services.website.preview_host' => 'app.globalstudygrants.com']);
+        $admin = User::factory()->create(['role_id' => 2]);
+
+        $response = $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/websites', [
+                'name' => 'Local preview site',
+                'url' => 'http://1vanto-local-preview-1234.localhost:3000',
+            ])
+            ->assertCreated();
+
+        $websiteId = $response->json('website.id');
+        $previewUrl = 'http://local-preview-site-'.$websiteId.'.app.globalstudygrants.com';
+
+        $response->assertJsonPath('website.url', $previewUrl);
+        $this->assertDatabaseHas('websites', [
+            'id' => $websiteId,
+            'url' => $previewUrl,
+        ]);
+        $this->get('/preview/'.$websiteId)
+            ->assertOk()
+            ->assertSee('Local preview site');
+
+        $existingWebsite = Website::query()->create([
+            'name' => 'Existing local preview site',
+            'url' => 'http://1vanto-existing-1234.localhost:3000',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/websites')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $existingWebsite->id,
+                'url' => 'http://existing-local-preview-site-'.$existingWebsite->id.'.app.globalstudygrants.com',
+            ]);
     }
 
     public function test_new_website_uses_system_owner_default_theme_and_layout(): void

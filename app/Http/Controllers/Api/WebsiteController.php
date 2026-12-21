@@ -11,6 +11,7 @@ use App\Services\WebsitePostService;
 use App\Services\WebsiteResolverService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -115,12 +116,13 @@ class WebsiteController extends Controller
         ]);
 
         $attributes['admin_id'] = $request->user()->id;
+        $isTemporaryWebsite = $this->isTemporaryWebsiteUrl($attributes['url']);
         if (app()->isProduction()) {
             $attributes['url'] = rtrim($request->getSchemeAndHttpHost(), '/');
         }
 
         $website = $this->creation->create($attributes);
-        if (app()->isProduction()) {
+        if (app()->isProduction() || $isTemporaryWebsite) {
             $website->update(['url' => $this->previewUrl($website, $request)]);
         }
 
@@ -138,20 +140,42 @@ class WebsiteController extends Controller
 
     private function temporaryPreviewUrl(Website $website, Request $request): Website
     {
-        if (! app()->isProduction()) {
-            return $website;
-        }
-
-        $host = parse_url((string) $website->url, PHP_URL_HOST);
-        if (is_string($host) && ($host === 'localhost' || str_ends_with($host, '.localhost'))) {
+        if (
+            $this->isTemporaryWebsiteUrl((string) $website->url)
+            || $this->isLegacyPreviewUrl($website)
+        ) {
             $website->url = $this->previewUrl($website, $request);
         }
 
         return $website;
     }
 
+    private function isLegacyPreviewUrl(Website $website): bool
+    {
+        $path = parse_url((string) $website->url, PHP_URL_PATH);
+
+        return is_string($path)
+            && preg_match('/\A\/preview\/'.preg_quote((string) $website->id, '/').'\/?\z/', $path) === 1;
+    }
+
+    private function isTemporaryWebsiteUrl(string $url): bool
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+
+        return is_string($host) && ($host === 'localhost' || str_ends_with($host, '.localhost'));
+    }
+
     private function previewUrl(Website $website, Request $request): string
     {
+        $previewHost = strtolower(trim((string) config('services.website.preview_host'), '.'));
+        if ($previewHost !== '' && preg_match('/\A[a-z0-9.-]+\z/', $previewHost) === 1) {
+            $scheme = $request->isSecure() ? 'https' : 'http';
+            $slug = substr(Str::slug($website->name), 0, 40);
+            $slug = rtrim($slug, '-') ?: 'site';
+
+            return $scheme.'://'.$slug.'-'.$website->id.'.'.$previewHost;
+        }
+
         return rtrim($request->getSchemeAndHttpHost(), '/').'/preview/'.$website->id;
     }
 

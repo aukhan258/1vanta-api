@@ -26,6 +26,11 @@ class WebsiteResolverService
         $website = Cache::get(
             "website:by-host:{$host}",
             function () use ($host, $rootHost): ?Website {
+                $previewWebsite = $this->resolvePreviewHost($host);
+                if ($previewWebsite) {
+                    return $previewWebsite->loadMissing('admin:id,firstname,lastname,email,role_id');
+                }
+
                 $domainRecord = WebsiteDomain::query()
                     ->where('domain', $rootHost)
                     ->whereIn('connection_status', ['active', 'connected'])
@@ -45,6 +50,21 @@ class WebsiteResolverService
         );
 
         return $this->resolveWebsiteRecord($website);
+    }
+
+    private function resolvePreviewHost(string $host): ?Website
+    {
+        $previewHost = strtolower(trim((string) config('services.website.preview_host'), '.'));
+        if ($previewHost === '' || ! str_ends_with($host, '.'.$previewHost)) {
+            return null;
+        }
+
+        $label = substr($host, 0, -strlen('.'.$previewHost));
+        if (preg_match('/\A[a-z0-9-]+-(\d+)\z/', $label, $matches) !== 1) {
+            return null;
+        }
+
+        return Website::query()->find((int) $matches[1]);
     }
 
     /**
