@@ -23,7 +23,7 @@
             @endforeach
             @if ($section['buttonText'] !== '')
                 @if ($section['buttonUrl'])
-                    <a class="website-content-section-button" href="{{ $section['buttonUrl'] }}">{{ $section['buttonText'] }}</a>
+                    <a class="website-content-section-button" href="{{ $publicPath($section['buttonUrl']) }}">{{ $section['buttonText'] }}</a>
                 @else
                     <span class="website-content-section-button">{{ $section['buttonText'] }}</span>
                 @endif
@@ -75,7 +75,7 @@
         </div>
         @if ($section['buttonText'] !== '')
             @if ($section['buttonUrl'])
-                <a class="website-content-section-button" href="{{ $section['buttonUrl'] }}">{{ $section['buttonText'] }}</a>
+                <a class="website-content-section-button" href="{{ $publicPath($section['buttonUrl']) }}">{{ $section['buttonText'] }}</a>
             @else
                 <span class="website-content-section-button">{{ $section['buttonText'] }}</span>
             @endif

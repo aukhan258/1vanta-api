@@ -43,6 +43,8 @@ Nameserver delegation moves all DNS hosting for that domain to the Cloudflare zo
 
 DNS verification does not itself attach a hostname to a web application. Configure the production origin once to accept customer hostnames and route them to this Laravel application's `public` document root (for example, through a supported catch-all virtual host or equivalent). Preserve the original `Host` header so Laravel can resolve each verified hostname to its `website_id` and render the published page as HTML. This is a one-time platform-origin requirement, not a per-customer Hostinger website setup. Confirm that the chosen Hostinger plan supports this routing; a DNS change cannot create a virtual host. The Next.js renderer is not in this visitor request path.
 
+In production, websites created from the CMS receive a Laravel preview URL at `{Laravel API origin}/preview/{website_id}`. This path-based preview works with the VPS IP and does not require wildcard DNS. Set `APP_ENV=production` and ensure requests to `/preview/*` reach Laravel's `public/index.php`. The preview renders published pages only; local development keeps its `.localhost` preview behavior.
+
 Cloudflare for SaaS Custom Hostnames have not been enabled in this integration. A read-only probe using the existing token could list zones, but `GET /zones/{zone_id}/custom_hostnames` returned HTTP 403 with Cloudflare error `10000` (`Authentication error`). The customer-facing flow therefore uses nameserver delegation, not CNAME/TXT Custom Hostnames.
 
 After adding a validated domain, Laravel queues activation and TLS checks. Keep a queue worker running:

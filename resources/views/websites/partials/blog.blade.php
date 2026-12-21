@@ -4,7 +4,7 @@
     <article class="public-blog-card">
         @php($featuredImage = $publicRenderer->safeImageUrl((string) ($post['featured_image'] ?? '')))
         @if ($featuredImage)
-        <a class="public-blog-featured-image" href="{{ url('/blog/'.$post['slug']) }}">
+        <a class="public-blog-featured-image" href="{{ $publicPath('/blog/'.$post['slug']) }}">
             <img src="{{ $featuredImage }}" alt="{{ $post['title'] }}">
         </a>
         @endif
@@ -13,7 +13,7 @@
             <time
                 datetime="{{ $post['published_at'] }}">{{ \Illuminate\Support\Carbon::parse($post['published_at'])->format('F j, Y') }}</time>
             @endif
-            <h2><a href="{{ url('/blog/'.$post['slug']) }}">{{ $post['title'] }}</a></h2>
+            <h2><a href="{{ $publicPath('/blog/'.$post['slug']) }}">{{ $post['title'] }}</a></h2>
             @if (! empty($post['excerpt']))
             <p>{{ $post['excerpt'] }}</p>
             @endif
@@ -24,7 +24,7 @@
                 @endforeach
             </div>
             @endif -->
-            <a class="public-blog-read-more" href="{{ url('/blog/'.$post['slug']) }}">Read article</a>
+            <a class="public-blog-read-more" href="{{ $publicPath('/blog/'.$post['slug']) }}">Read article</a>
         </div>
     </article>
     @empty

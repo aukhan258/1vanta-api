@@ -24,7 +24,7 @@
         class="public-website-header public-header-{{ $headerLayout }} public-logo-{{ $logoPlacement }} public-name-{{ $websiteNamePlacement }}"
         dir="{{ in_array($header['direction'] ?? null, ['ltr', 'rtl'], true) ? $header['direction'] : 'ltr' }}"
     >
-        <a class="public-website-brand" href="/">
+        <a class="public-website-brand" href="{{ $publicPath('/') }}">
             @if (($header['showLogo'] ?? true) !== false)
                 @if ($logoUrl)
                     <img class="public-website-logo-image" src="{{ $logoUrl }}" alt="" width="{{ $logoWidth }}" height="{{ $logoHeight }}">
@@ -38,19 +38,19 @@
         </a>
         <nav class="public-website-navigation" aria-label="Website pages">
             @foreach ($headerMenu as $item)
-                <a href="{{ $item['path'] }}">{{ $item['label'] }}</a>
+                <a href="{{ $publicPath($item['path']) }}">{{ $item['label'] }}</a>
             @endforeach
         </nav>
         <details class="public-mobile-nav">
             <summary aria-label="Open navigation">Menu</summary>
             <nav aria-label="Website pages">
                 @foreach ($headerMenu as $item)
-                    <a href="{{ $item['path'] }}">{{ $item['label'] }}</a>
+                    <a href="{{ $publicPath($item['path']) }}">{{ $item['label'] }}</a>
                 @endforeach
             </nav>
         </details>
         @if (($header['layout'] ?? null) === 'logo-navigation-action')
-            <a class="public-website-action" href="{{ $actionHref }}">Get started</a>
+            <a class="public-website-action" href="{{ $publicPath($actionHref) }}">Get started</a>
         @endif
     </header>
 
@@ -88,7 +88,7 @@
             @if (($footer['logoSection'] ?? true) !== false)
                 <section>
                     @if (($footer['showLogo'] ?? true) !== false)
-                        <a class="public-website-footer-brand" href="/">
+                        <a class="public-website-footer-brand" href="{{ $publicPath('/') }}">
                             @if ($footerLogoUrl)
                                 <img
                                     class="public-website-footer-logo-image"
@@ -109,7 +109,7 @@
                 <section>
                     <strong>Explore</strong>
                     @foreach ($footerMenu as $item)
-                        <a href="{{ $item['path'] }}">{{ $item['label'] }}</a>
+                        <a href="{{ $publicPath($item['path']) }}">{{ $item['label'] }}</a>
                     @endforeach
                 </section>
             @endif
@@ -126,7 +126,7 @@
                         <span class="public-website-footer-address">{{ $footer['contactAddress'] }}</span>
                     @endif
                     @if (empty($footer['contactEmail']) && empty($footer['contactPhone']) && empty($footer['contactAddress']) && $contactPage)
-                        <a href="{{ $contactPage['path'] }}">Get in touch</a>
+                        <a href="{{ $publicPath($contactPage['path']) }}">Get in touch</a>
                     @endif
                 </section>
             @endif
@@ -175,6 +175,7 @@
                     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         host: form.dataset.host,
+                        website_id: form.dataset.websiteId,
                         author_name: values.get('author_name'),
                         author_email: values.get('author_email'),
                         body: values.get('body'),

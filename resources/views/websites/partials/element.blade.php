@@ -49,7 +49,7 @@
 @elseif (($element['type'] ?? null) === 'button')
     @if (($element['buttonText'] ?? '') !== '')
         @if (! empty($element['buttonUrl']))
-            <a class="website-content-element website-content-section-button" href="{{ $element['buttonUrl'] }}" style="{{ $elementStyle }}">{{ $element['buttonText'] }}</a>
+            <a class="website-content-element website-content-section-button" href="{{ $publicPath($element['buttonUrl']) }}" style="{{ $elementStyle }}">{{ $element['buttonText'] }}</a>
         @else
             <span class="website-content-element website-content-section-button" style="{{ $elementStyle }}">{{ $element['buttonText'] }}</span>
         @endif

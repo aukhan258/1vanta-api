@@ -52,6 +52,20 @@ class WebsiteControllerTest extends TestCase
             ->assertJsonPath('website.url', 'http://1vato-example-site-1234.localhost:3000');
     }
 
+    public function test_website_is_served_from_its_vps_preview_path(): void
+    {
+        $website = Website::query()->create([
+            'name' => 'Preview site',
+            'url' => 'http://189.31.82.139/preview/1',
+            'status' => 'active',
+        ]);
+
+        $this->get('/preview/'.$website->id)
+            ->assertOk()
+            ->assertSee('Preview site')
+            ->assertSee('href="/preview/'.$website->id.'/"', false);
+    }
+
     public function test_custom_domain_resolves_for_both_root_and_www_hosts(): void
     {
         Website::query()->create([

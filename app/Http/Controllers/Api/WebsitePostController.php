@@ -296,12 +296,15 @@ class WebsitePostController extends Controller
         WebsiteResolverService $resolver,
     ): JsonResponse {
         $attributes = $request->validate([
-            'host' => ['required', 'string', 'max:253'],
+            'host' => ['nullable', 'required_without:website_id', 'string', 'max:253'],
+            'website_id' => ['nullable', 'required_without:host', 'integer', 'exists:websites,id'],
             'author_name' => ['required', 'string', 'max:120'],
             'author_email' => ['required', 'email', 'max:254'],
             'body' => ['required', 'string', 'max:5000'],
         ]);
-        $website = $resolver->resolveWebsite($attributes['host'])['website'];
+        $website = isset($attributes['website_id'])
+            ? Website::query()->find($attributes['website_id'])
+            : $resolver->resolveWebsite($attributes['host'])['website'];
         abort_unless($website && $website->status === 'active', 404);
 
         $post = $website->posts()

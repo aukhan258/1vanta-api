@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Website;
 use App\Services\WebsitePostService;
 use App\Services\WebsitePublicPageRenderer;
 use App\Services\WebsiteResolverService;
@@ -18,24 +19,39 @@ class PublicWebsiteController extends Controller
 
     public function __invoke(Request $request, string $path = ''): Response
     {
-        $host = strtolower(rtrim($request->getHost(), '.'));
-        if (preg_match('/\A[a-zA-Z0-9.-]+\z/', $host) !== 1) {
-            abort(404);
-        }
-
-        $resolved = $this->resolver->resolveWebsite($host);
-        $website = $resolved['website'];
-
-        if (! $website) {
-            $appHost = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
-            if ($host === $appHost) {
-                return response()->view('welcome');
+        $requestedPath = trim($path, '/');
+        $previewBasePath = '';
+        if (preg_match('/\Apreview\/(\d+)(?:\/(.*))?\z/', $requestedPath, $matches) === 1) {
+            $website = Website::query()->find((int) $matches[1]);
+            $resolved = $this->resolver->resolveWebsiteRecord($website);
+            $website = $resolved['website'];
+            if (! $website) {
+                abort(404, 'Website not found.');
             }
 
-            abort(404, 'Website not found.');
+            $pagePath = ! empty($matches[2]) ? '/'.trim($matches[2], '/') : '/';
+            $previewBasePath = '/preview/'.$website->id;
+        } else {
+            $host = strtolower(rtrim($request->getHost(), '.'));
+            if (preg_match('/\A[a-zA-Z0-9.-]+\z/', $host) !== 1) {
+                abort(404);
+            }
+
+            $resolved = $this->resolver->resolveWebsite($host);
+            $website = $resolved['website'];
+
+            if (! $website) {
+                $appHost = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
+                if ($host === $appHost) {
+                    return response()->view('welcome');
+                }
+
+                abort(404, 'Website not found.');
+            }
+
+            $pagePath = $path === '' ? '/' : '/'.trim($path, '/');
         }
 
-        $pagePath = $path === '' ? '/' : '/'.trim($path, '/');
         $blog = $this->posts->resolvePublicPath($website, $pagePath, max(1, (int) $request->query('page', 1)));
         if ($blog !== null && ($blog['mode'] ?? null) === 'post' && ! is_array($blog['post'] ?? null)) {
             abort(404);
@@ -78,6 +94,17 @@ class PublicWebsiteController extends Controller
         ]);
         $headerMenu = $this->safeMenu($design['header_menu'] ?? []);
         $footerMenu = $this->safeMenu($design['footer_menu'] ?? []);
+        $publicPath = static function (string $path) use ($previewBasePath): string {
+            if (
+                $previewBasePath === ''
+                || ! str_starts_with($path, '/')
+                || str_starts_with($path, '//')
+            ) {
+                return $path;
+            }
+
+            return rtrim($previewBasePath, '/').($path === '/' ? '/' : $path);
+        };
         $contactPage = collect($footerMenu)->first(
             static fn (array $item): bool => preg_match('/contact/i', ($item['label'] ?? '').' '.($item['path'] ?? '')) === 1,
         );
@@ -112,6 +139,8 @@ class PublicWebsiteController extends Controller
                 'footer' => $footer,
                 'headerMenu' => $headerMenu,
                 'footerMenu' => $footerMenu,
+                'publicPath' => $publicPath,
+                'previewBasePath' => $previewBasePath,
                 'contactPage' => $contactPage,
                 'actionHref' => $actionHref,
                 'copyright' => $copyright,

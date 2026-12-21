@@ -126,7 +126,8 @@
     <h2 id="public-blog-comment-form-heading">Leave a comment</h2>
     <form class="public-blog-comment-form" data-blog-comment-form
         data-endpoint="{{ url('/api/public-websites/blog/'.rawurlencode($post['slug']).'/comments') }}"
-        data-host="{{ request()->getHost() }}">
+        data-host="{{ request()->getHost() }}"
+        data-website-id="{{ $website->id }}">
         <label>
             Name
             <input name="author_name" type="text" autocomplete="name" maxlength="120" required>
@@ -147,6 +148,6 @@
 @endif
 @break
 @case('back_link')
-<p><a class="public-blog-back-link" href="{{ url('/blog') }}">Back to all articles</a></p>
+<p><a class="public-blog-back-link" href="{{ $publicPath('/blog') }}">Back to all articles</a></p>
 @break
 @endswitch

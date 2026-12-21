@@ -92,14 +92,14 @@
 @elseif ($element['type'] === 'button')
     @if ($element['buttonText'] !== '')
         @if ($element['buttonUrl'])
-            <a class="{{ $elementClasses }} website-content-section-button" href="{{ $element['buttonUrl'] }}" {!! $elementIdAttribute !!} style="{{ $builderStyle }}">{{ $element['buttonText'] }}</a>
+            <a class="{{ $elementClasses }} website-content-section-button" href="{{ $publicPath($element['buttonUrl']) }}" {!! $elementIdAttribute !!} style="{{ $builderStyle }}">{{ $element['buttonText'] }}</a>
         @else
             <span class="{{ $elementClasses }} website-content-section-button" {!! $elementIdAttribute !!} style="{{ $builderStyle }}">{{ $element['buttonText'] }}</span>
         @endif
     @endif
 @elseif ($element['type'] === 'anchor')
     @if ($element['buttonUrl'])
-        <a class="{{ $elementClasses }}" href="{{ $element['buttonUrl'] }}" {!! $elementIdAttribute !!} style="{{ $builderStyle }}">{{ $element['buttonText'] ?: $element['body'] }}</a>
+        <a class="{{ $elementClasses }}" href="{{ $publicPath($element['buttonUrl']) }}" {!! $elementIdAttribute !!} style="{{ $builderStyle }}">{{ $element['buttonText'] ?: $element['body'] }}</a>
     @else
         <span class="{{ $elementClasses }}" {!! $elementIdAttribute !!} style="{{ $builderStyle }}">{{ $element['buttonText'] ?: $element['body'] }}</span>
     @endif

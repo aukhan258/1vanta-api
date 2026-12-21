@@ -25,7 +25,7 @@ class WebsiteController extends Controller
         private WebsitePostService $posts,
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         $user = auth()->user();
 
@@ -51,7 +51,10 @@ class WebsiteController extends Controller
         ]);
 
         $websites->transform(
-            fn (Website $website): Website => $this->creation->completeIfExpired($website),
+            fn (Website $website): Website => $this->temporaryPreviewUrl(
+                $this->creation->completeIfExpired($website),
+                $request,
+            ),
         );
 
         return response()->json(['websites' => $websites]);
@@ -112,16 +115,44 @@ class WebsiteController extends Controller
         ]);
 
         $attributes['admin_id'] = $request->user()->id;
+        if (app()->isProduction()) {
+            $attributes['url'] = rtrim($request->getSchemeAndHttpHost(), '/');
+        }
+
         $website = $this->creation->create($attributes);
+        if (app()->isProduction()) {
+            $website->update(['url' => $this->previewUrl($website, $request)]);
+        }
 
         return response()->json(['website' => $website], 201);
     }
 
-    public function show(Website $website): JsonResponse
+    public function show(Request $request, Website $website): JsonResponse
     {
         $this->authorizeWebsiteAccess($website);
 
+        $website = $this->temporaryPreviewUrl($website, $request);
+
         return response()->json(['website' => $website]);
+    }
+
+    private function temporaryPreviewUrl(Website $website, Request $request): Website
+    {
+        if (! app()->isProduction()) {
+            return $website;
+        }
+
+        $host = parse_url((string) $website->url, PHP_URL_HOST);
+        if (is_string($host) && ($host === 'localhost' || str_ends_with($host, '.localhost'))) {
+            $website->url = $this->previewUrl($website, $request);
+        }
+
+        return $website;
+    }
+
+    private function previewUrl(Website $website, Request $request): string
+    {
+        return rtrim($request->getSchemeAndHttpHost(), '/').'/preview/'.$website->id;
     }
 
     public function creationStatus(Website $website): JsonResponse

@@ -44,10 +44,23 @@ class WebsiteResolverService
             },
         );
 
+        return $this->resolveWebsiteRecord($website);
+    }
+
+    /**
+     * Resolve an active website directly for its temporary path-based preview.
+     *
+     * @return array{website: Website|null, config: array, layout: array{header: array|null, footer: array|null}}
+     */
+    public function resolveWebsiteRecord(?Website $website): array
+    {
+        if ($website && $website->status !== 'active') {
+            $website = null;
+        }
+
+        $website?->loadMissing('admin:id,firstname,lastname,email,role_id');
         $design = $website ? $this->design->resolve($website) : null;
-        $config = $website
-            ? $this->buildWebsiteConfig($website, $design)
-            : [];
+        $config = $website ? $this->buildWebsiteConfig($website, $design) : [];
         $layout = $design
             ? ['header' => $design['header'], 'footer' => $design['footer']]
             : ['header' => null, 'footer' => null];
