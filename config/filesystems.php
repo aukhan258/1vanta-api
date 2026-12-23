@@ -1,5 +1,11 @@
 <?php
 
+$publicStorageBaseUrl = env('ASSET_URL') ?: (
+    env('APP_ENV') === 'production'
+        ? env('FRONTEND_URL', env('APP_URL', 'http://localhost'))
+        : env('APP_URL', 'http://localhost')
+);
+
 return [
 
     /*
@@ -41,7 +47,7 @@ return [
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
-            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
+            'url' => rtrim($publicStorageBaseUrl, '/').'/storage',
             'visibility' => 'public',
             'throw' => false,
             'report' => false,
