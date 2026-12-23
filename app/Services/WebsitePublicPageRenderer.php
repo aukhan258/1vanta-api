@@ -169,11 +169,45 @@ class WebsitePublicPageRenderer
             }
         }
 
+        $css = $customCode['css'];
+        if (trim($css) === '') {
+            $css = implode("\n\n", $this->customStylesheets($stored['elements'] ?? []));
+        }
+
         return [
             'html' => $customCode['html'],
-            'css' => $customCode['css'],
+            'css' => $css,
             'javascript' => $customCode['javascript'],
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function customStylesheets(mixed $elements, int $depth = 0): array
+    {
+        if (! is_array($elements) || $depth > 16) {
+            return [];
+        }
+
+        $stylesheets = [];
+        foreach ($elements as $element) {
+            if (! is_array($element)) {
+                continue;
+            }
+
+            $css = $element['customCss'] ?? null;
+            if (is_string($css) && preg_match('/\{[^{}]*\}/s', $css) === 1) {
+                $stylesheets[] = $css;
+            }
+
+            $stylesheets = [
+                ...$stylesheets,
+                ...$this->customStylesheets($element['children'] ?? [], $depth + 1),
+            ];
+        }
+
+        return $stylesheets;
     }
 
     /**
