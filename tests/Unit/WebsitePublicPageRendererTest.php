@@ -76,4 +76,48 @@ class WebsitePublicPageRendererTest extends TestCase
         $this->assertNull($elements[0]['itemBackgroundImageUrls'][0]);
         $this->assertSame('https://example.com/image.jpg', $elements[0]['itemBackgroundImageUrls'][1]);
     }
+
+    #[Test]
+    public function it_returns_page_level_custom_code_for_public_rendering(): void
+    {
+        $renderer = new WebsitePublicPageRenderer;
+        $customCode = $renderer->customCode(json_encode([
+            'version' => 3,
+            'elements' => [],
+            'customCode' => [
+                'html' => '<section>Published content</section>',
+                'css' => 'section{color:green}',
+                'javascript' => 'document.body.dataset.ready = "true";',
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->assertSame([
+            'html' => '<section>Published content</section>',
+            'css' => 'section{color:green}',
+            'javascript' => 'document.body.dataset.ready = "true";',
+        ], $customCode);
+    }
+
+    #[Test]
+    public function it_ignores_malformed_or_unsupported_custom_code(): void
+    {
+        $renderer = new WebsitePublicPageRenderer;
+        $invalid = json_encode([
+            'version' => 3,
+            'customCode' => [
+                'html' => '<p>Partial data</p>',
+                'css' => [],
+                'javascript' => '',
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        $this->assertSame(
+            ['html' => '', 'css' => '', 'javascript' => ''],
+            $renderer->customCode($invalid),
+        );
+        $this->assertSame(
+            ['html' => '', 'css' => '', 'javascript' => ''],
+            $renderer->customCode('{invalid json'),
+        );
+    }
 }

@@ -124,6 +124,7 @@ class PublicWebsiteController extends Controller
         }
 
         $elements = $this->renderer->elements($page?->content);
+        $customCode = $this->renderer->customCode($page?->content);
 
         return response()
             ->view('websites.public', [
@@ -132,6 +133,7 @@ class PublicWebsiteController extends Controller
                 'blog' => $blog,
                 'publicRenderer' => $this->renderer,
                 'elements' => $elements,
+                'customCode' => $customCode,
                 'responsiveStyles' => $this->renderer->responsiveStyles($elements),
                 'showPageTitle' => $this->renderer->shouldShowPageTitle($page?->content),
                 'design' => $design,

@@ -142,6 +142,41 @@ class WebsitePublicPageRenderer
     }
 
     /**
+     * @return array{html: string, css: string, javascript: string}
+     */
+    public function customCode(?string $content): array
+    {
+        $emptyCode = ['html' => '', 'css' => '', 'javascript' => ''];
+
+        try {
+            $stored = json_decode(trim($content ?? ''), true, 32, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return $emptyCode;
+        }
+
+        if (
+            ! is_array($stored)
+            || ($stored['version'] ?? null) !== 3
+            || ! is_array($stored['customCode'] ?? null)
+        ) {
+            return $emptyCode;
+        }
+
+        $customCode = $stored['customCode'];
+        foreach (array_keys($emptyCode) as $field) {
+            if (! is_string($customCode[$field] ?? null)) {
+                return $emptyCode;
+            }
+        }
+
+        return [
+            'html' => $customCode['html'],
+            'css' => $customCode['css'],
+            'javascript' => $customCode['javascript'],
+        ];
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     private function normalizeBuilderElement(mixed $value, int $depth = 0): ?array

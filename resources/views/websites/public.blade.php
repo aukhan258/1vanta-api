@@ -74,6 +74,9 @@
                     @include('websites.partials.element', ['element' => $element, 'isMainSection' => $isBuilderPage])
                 @endforeach
             </div>
+            @if ($customCode['html'] !== '' || $customCode['css'] !== '' || $customCode['javascript'] !== '')
+                @include('websites.partials.custom-code', ['customCode' => $customCode])
+            @endif
         @else
             <h1>{{ $website->name }}</h1>
             <p class="public-website-message">This page is not available or has not been published.</p>
@@ -145,6 +148,25 @@
     </footer>
 </main>
 <script>
+    window.addEventListener('message', (event) => {
+        const data = event.data;
+        if (
+            !data ||
+            typeof data !== 'object' ||
+            data.type !== 'website-page-custom-code-size' ||
+            typeof data.height !== 'number' ||
+            !Number.isFinite(data.height)
+        ) {
+            return;
+        }
+
+        document.querySelectorAll('iframe.website-public-custom-code').forEach((frame) => {
+            if (frame.contentWindow === event.source) {
+                frame.style.height = `${Math.max(180, Math.min(5000, Math.ceil(data.height)))}px`;
+            }
+        });
+    });
+
     document.querySelectorAll('.website-content-element-container[data-section-interaction="reveal-on-scroll"], .website-content-section[data-section-interaction="reveal-on-scroll"]').forEach((element) => {
         if (!('IntersectionObserver' in window)) return;
         element.classList.add('is-reveal-pending');
