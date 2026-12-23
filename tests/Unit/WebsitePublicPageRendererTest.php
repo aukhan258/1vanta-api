@@ -99,6 +99,53 @@ class WebsitePublicPageRendererTest extends TestCase
     }
 
     #[Test]
+    public function it_recovers_legacy_stylesheets_from_element_css_for_page_snippets(): void
+    {
+        $renderer = new WebsitePublicPageRenderer;
+        $stylesheet = '.hero { color: green; }';
+        $customCode = $renderer->customCode(json_encode([
+            'version' => 3,
+            'elements' => [[
+                'id' => 'html-1',
+                'type' => 'htmlElement',
+                'customCss' => $stylesheet,
+            ], [
+                'id' => 'text-1',
+                'type' => 'text',
+                'customCss' => 'color: red;',
+            ]],
+            'customCode' => [
+                'html' => '<section class="hero">Published content</section>',
+                'css' => '',
+                'javascript' => '',
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->assertSame($stylesheet, $customCode['css']);
+    }
+
+    #[Test]
+    public function it_prefers_explicit_page_css_over_legacy_element_stylesheets(): void
+    {
+        $renderer = new WebsitePublicPageRenderer;
+        $customCode = $renderer->customCode(json_encode([
+            'version' => 3,
+            'elements' => [[
+                'id' => 'html-1',
+                'type' => 'htmlElement',
+                'customCss' => '.legacy { color: red; }',
+            ]],
+            'customCode' => [
+                'html' => '<section class="current">Published content</section>',
+                'css' => '.current { color: green; }',
+                'javascript' => '',
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->assertSame('.current { color: green; }', $customCode['css']);
+    }
+
+    #[Test]
     public function it_ignores_malformed_or_unsupported_custom_code(): void
     {
         $renderer = new WebsitePublicPageRenderer;
