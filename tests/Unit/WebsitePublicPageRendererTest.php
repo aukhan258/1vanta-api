@@ -78,6 +78,42 @@ class WebsitePublicPageRendererTest extends TestCase
     }
 
     #[Test]
+    public function it_normalizes_twelve_column_builder_rows_and_styles(): void
+    {
+        $renderer = new WebsitePublicPageRenderer;
+        $elements = $renderer->elements(json_encode([
+            'version' => 3,
+            'elements' => [[
+                'id' => 'section-1',
+                'type' => 'container',
+                'customCss' => 'margin: 0px; padding: 10px; background-color: transparent',
+                'children' => [[
+                    'id' => 'content-1',
+                    'type' => 'container',
+                    'customCss' => 'padding: 0px',
+                    'children' => [[
+                        'id' => 'row-1',
+                        'type' => 'container',
+                        'direction' => 'row',
+                        'columns' => 12,
+                        'columnWidths' => array_fill(0, 12, 100 / 12),
+                        'tabletCss' => 'grid-template-columns:repeat(12, minmax(0, 1fr))',
+                        'children' => [],
+                    ]],
+                ]],
+            ]],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->assertCount(1, $elements);
+        $this->assertStringContainsString('background-color:transparent', $elements[0]['safeStyle']);
+        $this->assertSame(12, $elements[0]['children'][0]['children'][0]['columns']);
+        $this->assertSame(
+            'grid-template-columns:repeat(12, minmax(0, 1fr))',
+            $elements[0]['children'][0]['children'][0]['tabletStyle'],
+        );
+    }
+
+    #[Test]
     public function it_returns_page_level_custom_code_for_public_rendering(): void
     {
         $renderer = new WebsitePublicPageRenderer;
