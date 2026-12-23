@@ -50,7 +50,7 @@
     >
         <div
             class="website-content-container-children"
-            style="box-sizing:border-box;display:grid;width:100%;{{ ($isMainSection ?? false) ? 'max-width:1120px;margin-inline:auto;' : '' }}gap:{{ $layoutProperties['gap'] }};align-items:{{ $layoutProperties['align-items'] }};justify-items:{{ $layoutProperties['justify-items'] }};grid-auto-flow:{{ $layoutProperties['grid-auto-flow'] }};grid-template-columns:{{ $element['gridTemplateColumns'] }}"
+            style="box-sizing:border-box;display:grid;width:100%;{{ ($isMainSection ?? false) && ! in_array('website-page-container-fluid', preg_split('/\s+/', $element['customClass']) ?: [], true) ? 'max-width:1120px;margin-inline:auto;' : '' }}gap:{{ $layoutProperties['gap'] }};align-items:{{ $layoutProperties['align-items'] }};justify-items:{{ $layoutProperties['justify-items'] }};grid-auto-flow:{{ $layoutProperties['grid-auto-flow'] }};grid-template-columns:{{ $element['gridTemplateColumns'] }}"
         >
             @foreach ($element['children'] as $child)
                 @include('websites.partials.builder-element', ['element' => $child, 'isMainSection' => false])
