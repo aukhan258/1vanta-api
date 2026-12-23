@@ -294,23 +294,38 @@ class CloudflareDnsService
      */
     private function zoneForWebsite(Website $website): array
     {
-        if (
-            $website->domain_connection_method !== 'NAMESERVER'
-            || $website->connection_status !== 'connected'
+        $primaryDomain = $website->domains->firstWhere('is_primary', true);
+        if ($primaryDomain) {
+            if (
+                $primaryDomain->method !== 'NAMESERVER'
+                || ! in_array($primaryDomain->connection_status, ['active', 'connected'], true)
+            ) {
+                throw new IntegrationException(
+                    'DNS management is available only for connected nameserver domains.',
+                    403,
+                );
+            }
+
+            $zoneId = $primaryDomain->cloudflare_zone_id;
+        } elseif (
+            $website->domain_connection_method === 'NAMESERVER'
+            && in_array($website->connection_status, ['active', 'connected'], true)
         ) {
+            $zoneId = $website->cloudflare_zone_id;
+        } else {
             throw new IntegrationException('DNS management is available only for connected nameserver domains.', 403);
         }
 
-        if (! $website->cloudflare_zone_id) {
+        if (! $zoneId) {
             throw new IntegrationException('The Cloudflare zone for this website domain is missing.', 404);
         }
 
-        $zone = $this->zoneDetails($website->cloudflare_zone_id);
+        $zone = $this->zoneDetails($zoneId);
         if (! is_string($zone['name'] ?? null)) {
             throw new IntegrationException('Cloudflare returned an invalid zone for this website.', 502);
         }
 
-        return ['id' => $website->cloudflare_zone_id, 'name' => $zone['name']];
+        return ['id' => $zoneId, 'name' => $zone['name']];
     }
 
     /**

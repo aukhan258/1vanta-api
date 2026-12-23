@@ -250,11 +250,11 @@ class WebsitePublicPageRenderer
             || ! is_array($itemBackgroundImageUrls)
             || ! array_is_list($itemBackgroundImageUrls)
             || ! $this->stringList($itemBackgroundImageUrls)
-            || (isset($value['columns']) && (! is_int($value['columns']) || $value['columns'] < 1 || $value['columns'] > 6))
+            || (isset($value['columns']) && (! is_int($value['columns']) || $value['columns'] < 1 || $value['columns'] > 12))
             || (isset($value['columnWidths']) && (
                 ! is_array($value['columnWidths'])
                 || ! array_is_list($value['columnWidths'])
-                || count($value['columnWidths']) > 6
+                || count($value['columnWidths']) > 12
                 || collect($value['columnWidths'])->contains(
                     fn (mixed $width): bool => (! is_int($width) && ! is_float($width))
                         || ! is_finite((float) $width)
@@ -858,13 +858,13 @@ class WebsitePublicPageRenderer
 
     private function safeGridTemplateColumns(string $value): bool
     {
-        if (preg_match('/^(?:repeat\(\s*[1-6]\s*,\s*minmax\(0\s*,\s*1fr\)\s*\)|(?:minmax\(0\s*,\s*1fr\)\s*){1,6})$/i', $value)) {
+        if (preg_match('/^(?:repeat\(\s*(?:[1-9]|1[0-2])\s*,\s*minmax\(0\s*,\s*1fr\)\s*\)|(?:minmax\(0\s*,\s*1fr\)\s*){1,12})$/i', $value)) {
             return true;
         }
 
         $columns = preg_split('/\s+/', $value) ?: [];
 
-        return count($columns) > 0 && count($columns) <= 6
+        return count($columns) > 0 && count($columns) <= 12
             && collect($columns)->every(
                 static fn (string $column): bool => preg_match('/^(?:\d+(?:\.\d+)?|\.\d+)%$/', $column) === 1
                     && (float) $column > 0

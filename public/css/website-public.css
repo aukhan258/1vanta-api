@@ -239,6 +239,99 @@ a {
     background-color: transparent;
 }
 
+.website-page-builder-content .website-content-element-container.website-page-builder-section {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 10px;
+    background-color: transparent;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-section>.website-content-container-children {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-container {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1200px;
+    margin-inline: auto;
+    padding: 10px;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-container.website-page-container-fluid {
+    max-width: none;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row {
+    padding: 0;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-content-element-container.website-page-builder-column {
+    padding: 0;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-1 {
+    grid-column: span 1;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-2 {
+    grid-column: span 2;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-3 {
+    grid-column: span 3;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-4 {
+    grid-column: span 4;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-5 {
+    grid-column: span 5;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-6 {
+    grid-column: span 6;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-7 {
+    grid-column: span 7;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-8 {
+    grid-column: span 8;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-9 {
+    grid-column: span 9;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-10 {
+    grid-column: span 10;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-11 {
+    grid-column: span 11;
+}
+
+.website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column.col-span-12 {
+    grid-column: span 12;
+}
+
 .website-content-element-container.is-main-section:has(.website-page-hero-content),
 .website-content-element-container.is-main-section.website-page-hero {
     position: relative;
@@ -839,6 +932,16 @@ a {
         border-top: 1px solid rgba(28, 48, 44, .12);
         border-left: 0;
         padding: 22px 0 0;
+    }
+}
+
+@media (max-width: 768px) {
+    .website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    .website-page-builder-content .website-content-element-container.website-page-builder-row>.website-content-container-children>.website-page-builder-column[class*="col-span-"] {
+        grid-column: 1 / -1 !important;
     }
 }
 

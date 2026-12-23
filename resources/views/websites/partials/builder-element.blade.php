@@ -6,10 +6,15 @@
     if ($element['customClass'] !== '') {
         $elementClasses .= ' '.$element['customClass'];
     }
+    if ($isColumn ?? false) {
+        $elementClasses .= ' col website-page-builder-column';
+    }
     if ($element['publicStyleClass'] !== '') {
         $elementClasses .= ' '.$element['publicStyleClass'];
     }
 
+    $customClasses = preg_split('/\s+/', $element['customClass']) ?: [];
+    $isBuilderSectionContainer = in_array('website-page-builder-container', $customClasses, true);
     $elementStyle = $element['safeStyle'];
     $backgroundUrl = $element['backgroundImageUrl'];
     $backgroundStyle = $backgroundUrl
@@ -25,13 +30,16 @@
         'justify-items' => 'stretch',
         'grid-auto-flow' => 'row',
     ];
-    if (($isMainSection ?? false) && in_array('website-page-hero', preg_split('/\s+/', $element['customClass']) ?: [], true)) {
+    if (($isMainSection ?? false) && in_array('website-page-hero', $customClasses, true)) {
         $layoutProperties['gap'] = '16px';
     }
     foreach (array_keys($layoutProperties) as $property) {
         if (preg_match('/(?:^|;)'.preg_quote($property, '/').':([^;]+)/', $elementStyle, $matches) === 1) {
             $layoutProperties[$property] = $matches[1];
         }
+    }
+    if ($isBuilderSectionContainer) {
+        $layoutProperties['gap'] = '16px';
     }
     $paragraphs = array_filter(array_map(
         'trim',
@@ -50,10 +58,15 @@
     >
         <div
             class="website-content-container-children"
-            style="box-sizing:border-box;display:grid;width:100%;{{ ($isMainSection ?? false) && ! in_array('website-page-container-fluid', preg_split('/\s+/', $element['customClass']) ?: [], true) ? 'max-width:1120px;margin-inline:auto;' : '' }}gap:{{ $layoutProperties['gap'] }};align-items:{{ $layoutProperties['align-items'] }};justify-items:{{ $layoutProperties['justify-items'] }};grid-auto-flow:{{ $layoutProperties['grid-auto-flow'] }};grid-template-columns:{{ $element['gridTemplateColumns'] }}"
+            style="box-sizing:border-box;display:{{ $isBuilderSectionContainer ? 'flex' : 'grid' }};{{ $isBuilderSectionContainer ? 'flex-direction:column;' : '' }}width:100%;{{ ($isMainSection ?? false) && ! in_array('website-page-builder-section', $customClasses, true) && ! in_array('website-page-container-fluid', $customClasses, true) ? 'max-width:1120px;margin-inline:auto;' : '' }}gap:{{ $layoutProperties['gap'] }};align-items:{{ $layoutProperties['align-items'] }};justify-items:{{ $layoutProperties['justify-items'] }};grid-auto-flow:{{ $layoutProperties['grid-auto-flow'] }};grid-template-columns:{{ $element['gridTemplateColumns'] }}"
         >
             @foreach ($element['children'] as $child)
-                @include('websites.partials.builder-element', ['element' => $child, 'isMainSection' => false])
+                @include('websites.partials.builder-element', [
+                    'element' => $child,
+                    'isMainSection' => false,
+                    'isColumn' => $element['direction'] === 'row'
+                        && in_array('website-page-builder-row', $customClasses, true),
+                ])
             @endforeach
         </div>
     </div>
